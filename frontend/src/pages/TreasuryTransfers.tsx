@@ -6,10 +6,13 @@ import { EmptyState, LoadingState, Modal, PageHeader, SuccessMessage } from '../
 
 export type TreasuryTransferType = 'CASH_TO_BANK' | 'BANK_TO_CASH' | 'BANK_TO_BANK';
 
+type CashDestination = 'MAIN_CASH' | 'GUARANTEE_CASH';
+
 type TreasuryTransferFormData = {
   source_register: 'MAIN_CASH' | 'BANK';
   transfer_types: Array<{ value: TreasuryTransferType; label: string }>;
   payment_methods: Array<{ value: string; label: string }>;
+  cash_destinations?: Array<{ value: CashDestination; label: string }>;
   cash_session: {
     id: number;
     status: string;
@@ -43,7 +46,8 @@ export type TreasuryTransferDetail = {
   source_type: 'MAIN_CASH' | 'BANK';
   source_cash_session_id?: number | null;
   source_bank_account_id?: number | null;
-  destination_type: 'MAIN_CASH' | 'BANK';
+  destination_type: 'MAIN_CASH' | 'GUARANTEE_CASH' | 'BANK';
+  destination_guarantee_cash_movement_id?: number | null;
   destination_cash_session_id?: number | null;
   destination_bank_account_id?: number | null;
   source_cash_movement_id?: number | null;
@@ -96,6 +100,7 @@ export function TreasuryTransferModal({
     transfer_type: preset?.defaultTransferType ?? 'CASH_TO_BANK',
     transfer_date: today(),
     currency: 'USD',
+    cash_destination: 'MAIN_CASH' as CashDestination,
     source_bank_account_id: preset?.defaultSourceBankAccountId ? String(preset.defaultSourceBankAccountId) : '',
     destination_bank_account_id: preset?.defaultDestinationBankAccountId ? String(preset.defaultDestinationBankAccountId) : '',
     amount: '',
@@ -172,10 +177,13 @@ export function TreasuryTransferModal({
     if (form.transfer_type === 'CASH_TO_BANK') return 'Caisse principale';
     return selectedSourceBankAccount ? `${selectedSourceBankAccount.bank_name} - ${selectedSourceBankAccount.account_name}` : 'Compte bancaire source';
   }, [form.transfer_type, selectedSourceBankAccount]);
+  const cashDestinations = formData?.cash_destinations ?? [];
+  const selectedCashDestination = cashDestinations.find((entry) => entry.value === form.cash_destination);
+  const canChooseCashDestination = form.transfer_type === 'BANK_TO_CASH' && cashDestinations.length > 1;
   const destinationLabel = useMemo(() => {
-    if (form.transfer_type === 'BANK_TO_CASH') return 'Caisse principale';
+    if (form.transfer_type === 'BANK_TO_CASH') return selectedCashDestination?.label ?? 'Caisse principale';
     return selectedDestinationBankAccount ? `${selectedDestinationBankAccount.bank_name} - ${selectedDestinationBankAccount.account_name}` : 'Compte bancaire destination';
-  }, [form.transfer_type, selectedDestinationBankAccount]);
+  }, [form.transfer_type, selectedCashDestination, selectedDestinationBankAccount]);
 
   useEffect(() => {
     if (!formData) return;
@@ -209,7 +217,8 @@ export function TreasuryTransferModal({
   const transferTypes = formData?.transfer_types ?? [];
   const paymentMethods = formData?.payment_methods ?? [];
   const cashSessionOpen = Boolean(formData?.cash_session?.id);
-  const requiresCashSession = form.transfer_type === 'CASH_TO_BANK' || form.transfer_type === 'BANK_TO_CASH';
+  const requiresCashSession = form.transfer_type === 'CASH_TO_BANK'
+    || (form.transfer_type === 'BANK_TO_CASH' && form.cash_destination === 'MAIN_CASH');
   const canSubmit = Boolean(
     !submitting
     && !loading
@@ -237,6 +246,7 @@ export function TreasuryTransferModal({
             ? Number(form.destination_bank_account_id)
             : null,
         amount: Number(form.amount),
+        cash_destination: form.transfer_type === 'BANK_TO_CASH' ? form.cash_destination : undefined,
         payment_method: form.payment_method,
         reference: form.reference || null,
         description: form.description || null,
@@ -336,6 +346,13 @@ export function TreasuryTransferModal({
                           {account.bank_name} - {account.account_name}
                         </option>
                       ))}
+                  </select>
+                </label>
+              ) : canChooseCashDestination ? (
+                <label>
+                  Destination
+                  <select value={form.cash_destination} onChange={(event) => setForm((current) => ({ ...current, cash_destination: event.target.value as CashDestination }))} required>
+                    {cashDestinations.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                   </select>
                 </label>
               ) : (
@@ -492,6 +509,9 @@ export function TreasuryTransferDetailPage() {
               Mouvement caisse destination {transfer.destination_cash_piece_number || `#${transfer.destination_cash_movement_id}`}
             </button>
           ) : null}
+          {transfer.destination_guarantee_cash_movement_id ? (
+            <span className="info-message">Mouvement caisse garanties locatives #{transfer.destination_guarantee_cash_movement_id}</span>
+          ) : null}
           {transfer.source_bank_transaction_number ? (
             <span className="info-message">Transaction bancaire source {transfer.source_bank_transaction_number}</span>
           ) : null}
@@ -518,6 +538,7 @@ function transferTypeLabel(value: TreasuryTransferType | string) {
 }
 
 function supportTypeLabel(value?: string | null) {
+  if (String(value ?? '').toUpperCase() === 'GUARANTEE_CASH') return 'Caisse garanties locatives';
   return String(value ?? '').toUpperCase() === 'MAIN_CASH' ? 'Caisse principale' : 'Compte bancaire';
 }
 

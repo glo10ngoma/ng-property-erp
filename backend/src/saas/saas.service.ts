@@ -9277,9 +9277,16 @@ export class SaasService {
     if (sourceRegister === 'BANK' && this.hasPermission('treasury_transfers.bank_to_bank')) {
       transferTypes.push({ value: 'BANK_TO_BANK', label: 'Virement entre comptes' });
     }
+    const cashDestinations: Array<{ value: string; label: string }> = [
+      { value: 'MAIN_CASH', label: this.treasurySupportLabel({ supportType: 'MAIN_CASH' }) },
+    ];
+    if (sourceRegister === 'BANK' && await this.supportsGuaranteeCashTreasuryTransfer()) {
+      cashDestinations.push({ value: 'GUARANTEE_CASH', label: this.treasurySupportLabel({ supportType: 'GUARANTEE_CASH' }) });
+    }
     return {
       source_register: sourceRegister,
       transfer_types: transferTypes,
+      cash_destinations: cashDestinations,
       payment_methods: [
         { value: 'BANK_TRANSFER', label: 'Virement bancaire' },
         { value: 'CASH', label: 'Espèces' },
@@ -9367,6 +9374,11 @@ export class SaasService {
         'Le module des transferts internes n’est pas disponible. Appliquez la migration 20260723_bank_treasury_transfers.sql.',
       );
     }
+  }
+
+  private async supportsGuaranteeCashTreasuryTransfer() {
+    return (await this.tableExists('guarantee_cash_movements'))
+      && (await this.columnExists('treasury_transfers', 'destination_guarantee_cash_movement_id'));
   }
 
   private normalizeBankPeriod(filters: Record<string, unknown>) {
@@ -9501,8 +9513,18 @@ export class SaasService {
         throw new BadRequestException('Le compte source et le compte destination doivent être différents.');
       }
     }
+    const cashDestination = transferType === 'BANK_TO_CASH'
+      ? String(body.cash_destination ?? 'MAIN_CASH').trim().toUpperCase()
+      : 'MAIN_CASH';
+    if (!['MAIN_CASH', 'GUARANTEE_CASH'].includes(cashDestination)) {
+      throw new BadRequestException('Caisse de destination invalide.');
+    }
+    if (cashDestination === 'GUARANTEE_CASH' && sourceRegister !== 'BANK') {
+      throw new BadRequestException('Le retrait vers la caisse des garanties doit être initié depuis la page Banque.');
+    }
     return {
       transferType: transferType as 'CASH_TO_BANK' | 'BANK_TO_CASH' | 'BANK_TO_BANK',
+      cashDestination: cashDestination as 'MAIN_CASH' | 'GUARANTEE_CASH',
       transferDate,
       currency,
       amount: Number(amount.toFixed(2)),
@@ -12215,6 +12237,7 @@ export class SaasService {
     sourceRegister: 'MAIN_CASH' | 'BANK',
     payload: {
       transferType: 'CASH_TO_BANK' | 'BANK_TO_CASH' | 'BANK_TO_BANK';
+      cashDestination: 'MAIN_CASH' | 'GUARANTEE_CASH';
       transferDate: string;
       currency: string;
       amount: number;
@@ -12240,6 +12263,25 @@ export class SaasService {
       return this.treasuryTransfer(Number(existing.rows[0].id));
     }
 
+    const toGuaranteeCash = payload.transferType === 'BANK_TO_CASH' && payload.cashDestination === 'GUARANTEE_CASH';
+    let guaranteeExchangeRate: number | null = null;
+    let guaranteeExchangeRateDate: string | Date | null = null;
+    if (toGuaranteeCash) {
+      if (!(await this.supportsGuaranteeCashTreasuryTransfer())) {
+        throw new ServiceUnavailableException(
+          'La migration 20261127_treasury_transfer_guarantee_cash.sql doit être appliquée pour retirer vers la caisse des garanties.',
+        );
+      }
+      if (payload.currency === 'CDF') {
+        const rate = await this.exchangeRate();
+        if (!rate || !(rate.rate > 0)) {
+          throw new BadRequestException('Taux de change requis pour un retrait en CDF vers la caisse des garanties.');
+        }
+        guaranteeExchangeRate = rate.rate;
+        guaranteeExchangeRateDate = rate.effectiveDate ?? null;
+      }
+    }
+
     const transferNumber = await this.nextTreasuryTransferNumber(client);
     const description = payload.description
       || (
@@ -12251,7 +12293,7 @@ export class SaasService {
       );
 
     let sourceType: 'MAIN_CASH' | 'BANK' = payload.transferType === 'CASH_TO_BANK' ? 'MAIN_CASH' : 'BANK';
-    let destinationType: 'MAIN_CASH' | 'BANK' = payload.transferType === 'BANK_TO_CASH' ? 'MAIN_CASH' : 'BANK';
+    let destinationType: 'MAIN_CASH' | 'GUARANTEE_CASH' | 'BANK' = payload.transferType === 'BANK_TO_CASH' ? payload.cashDestination : 'BANK';
     let sourceCashSession: Record<string, unknown> | null = null;
     let destinationCashSession: Record<string, unknown> | null = null;
     let sourceBankAccount: Record<string, unknown> | null = null;
@@ -12276,7 +12318,9 @@ export class SaasService {
       if (payload.amount > Number(sourceBankAccountRow.current_balance ?? 0) + 0.0001) {
         throw new ConflictException('Le solde bancaire est insuffisant pour ce retrait vers la caisse.');
       }
-      destinationCashSession = await this.openCashSessionForTreasury(client);
+      if (!toGuaranteeCash) {
+        destinationCashSession = await this.openCashSessionForTreasury(client);
+      }
     } else {
       sourceBankAccount = await this.validateBankAccountForTreasuryTransfer(client, payload.sourceBankAccountId, payload.currency, { role: 'source', forUpdate: true });
       destinationBankAccount = await this.validateBankAccountForTreasuryTransfer(client, payload.destinationBankAccountId, payload.currency, { role: 'destination', forUpdate: true });
@@ -12331,6 +12375,7 @@ export class SaasService {
     let sourceBankTransactionId: number | null = null;
     let destinationCashMovementId: number | null = null;
     let destinationBankTransactionId: number | null = null;
+    let destinationGuaranteeCashMovementId: number | null = null;
 
     if (payload.transferType === 'CASH_TO_BANK') {
       const sourceLabel = this.treasurySupportLabel({ supportType: 'MAIN_CASH' });
@@ -12372,7 +12417,7 @@ export class SaasService {
         bankName: sourceBankAccount?.bank_name,
         accountName: sourceBankAccount?.account_name,
       });
-      const destinationLabel = this.treasurySupportLabel({ supportType: 'MAIN_CASH' });
+      const destinationLabel = this.treasurySupportLabel({ supportType: destinationType });
       const bankTransaction = await this.createTreasuryBankTransactionInTransaction(client, {
         transferId: Number(transfer.id),
         transferNumber: String(transfer.transfer_number),
@@ -12387,19 +12432,42 @@ export class SaasService {
         idempotencyKey: `${payload.idempotencyKey}:bank-out`,
       });
       sourceBankTransactionId = Number(bankTransaction.id);
-      const cashMovement = await this.createCashMovementInTransaction(client, {
-        type: 'IN',
-        category: 'BANK_WITHDRAWAL',
-        label: 'Retrait bancaire reçu',
-        amount: payload.amount,
-        movement_date: payload.transferDate,
-        description,
-        reference: payload.reference ?? transfer.transfer_number,
-        currency: payload.currency,
-        supplier: sourceLabel,
-        treasury_transfer_id: transfer.id,
-      });
-      destinationCashMovementId = Number(cashMovement.id);
+      if (toGuaranteeCash) {
+        const guaranteeMovement = await this.createGuaranteeCashMovementInTransaction(client, {
+          movement_type: 'GARANTY_TRANSFER',
+          type: 'IN',
+          amount: payload.amount,
+          currency: payload.currency,
+          exchange_rate_used: guaranteeExchangeRate,
+          exchange_rate_date: guaranteeExchangeRateDate,
+          movement_date: payload.transferDate,
+          reference: payload.reference ?? transfer.transfer_number,
+          reason: description,
+          notes: payload.notes,
+        });
+        destinationGuaranteeCashMovementId = Number(guaranteeMovement.id);
+        await client.query(
+          `UPDATE treasury_transfers
+           SET destination_guarantee_cash_movement_id = $2
+           WHERE id = $1
+             AND organization_id = $3`,
+          [transfer.id, destinationGuaranteeCashMovementId, this.context.organizationId()],
+        );
+      } else {
+        const cashMovement = await this.createCashMovementInTransaction(client, {
+          type: 'IN',
+          category: 'BANK_WITHDRAWAL',
+          label: 'Retrait bancaire reçu',
+          amount: payload.amount,
+          movement_date: payload.transferDate,
+          description,
+          reference: payload.reference ?? transfer.transfer_number,
+          currency: payload.currency,
+          supplier: sourceLabel,
+          treasury_transfer_id: transfer.id,
+        });
+        destinationCashMovementId = Number(cashMovement.id);
+      }
     } else {
       const sourceLabel = this.treasurySupportLabel({
         supportType: 'BANK',
@@ -12481,6 +12549,7 @@ export class SaasService {
           source_bank_transaction_id: sourceBankTransactionId,
           destination_cash_movement_id: destinationCashMovementId,
           destination_bank_transaction_id: destinationBankTransactionId,
+          destination_guarantee_cash_movement_id: destinationGuaranteeCashMovementId,
         }),
       ],
     );
@@ -12491,6 +12560,9 @@ export class SaasService {
   private treasurySupportLabel(payload: { supportType: string; bankName?: unknown; accountName?: unknown }) {
     if (String(payload.supportType).toUpperCase() === 'MAIN_CASH') {
       return 'Caisse principale';
+    }
+    if (String(payload.supportType).toUpperCase() === 'GUARANTEE_CASH') {
+      return 'Caisse garanties locatives';
     }
     const bankName = String(payload.bankName ?? '').trim();
     const accountName = String(payload.accountName ?? '').trim();
