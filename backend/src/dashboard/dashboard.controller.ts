@@ -21,4 +21,15 @@ export class DashboardController {
       currency,
     });
   }
+
+  @Get('insights')
+  insights(
+    @Query('buildingId') buildingId?: string,
+    @Query('city') city?: string,
+  ) {
+    return this.dashboard.insights({
+      buildingId: buildingId ? Number(buildingId) : undefined,
+      city,
+    });
+  }
 }

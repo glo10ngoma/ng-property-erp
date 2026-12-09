@@ -326,6 +326,198 @@ export class DashboardService {
     };
   }
 
+  /**
+   * Analyses décisionnelles en lecture seule (point dans le temps, filtrées par organisation).
+   * Ajout isolé : ne modifie aucun calcul existant du Dashboard.
+   */
+  async insights(filters: { buildingId?: number; city?: string } = {}) {
+    const organizationId = this.context.organizationId();
+    const buildingFilter = filters.buildingId && Number.isFinite(filters.buildingId) ? filters.buildingId : null;
+    const cityFilter = filters.city || null;
+    const permissions = new Set(this.context.user()?.permissions ?? []);
+    const can = (permission: string) => permissions.has('*') || permissions.has(permission);
+    const canInvoices = can('invoices.read');
+    const canDebtors = canInvoices && can('tenants.read');
+    const canUnits = can('units.read');
+    const canLeases = can('leases.read');
+    const tenantName = `CASE WHEN t.tenant_type = 'COMPANY' THEN NULLIF(BTRIM(COALESCE(t.company_name, '')), '')
+                              ELSE NULLIF(BTRIM(CONCAT(COALESCE(t.first_name, ''), ' ', COALESCE(t.last_name, ''), ' ', COALESCE(t.post_name, ''))), '') END`;
+    const params = [organizationId, buildingFilter, cityFilter];
+
+    const [aging, debtors, vacancy, vacancyByBuilding, expirations, upcoming] = await Promise.all([
+      canInvoices ? this.db.query(`
+        SELECT
+          CASE
+            WHEN i.due_date >= CURRENT_DATE THEN 'NOT_DUE'
+            WHEN CURRENT_DATE - i.due_date <= 30 THEN 'D1_30'
+            WHEN CURRENT_DATE - i.due_date <= 60 THEN 'D31_60'
+            WHEN CURRENT_DATE - i.due_date <= 90 THEN 'D61_90'
+            ELSE 'D90_PLUS'
+          END AS bucket,
+          COUNT(*)::INT AS invoice_count,
+          COALESCE(SUM(COALESCE(s.remaining_amount, i.total)), 0)::FLOAT AS amount
+        FROM invoices i
+        LEFT JOIN invoice_payment_summary s ON s.invoice_id = i.id
+        LEFT JOIN buildings b ON b.id = i.building_id
+        WHERE i.organization_id = $1
+          AND i.deleted_at IS NULL
+          AND i.status NOT IN ('PAID', 'CANCELLED')
+          AND COALESCE(s.remaining_amount, i.total) > 0
+          AND ($2::INT IS NULL OR b.id = $2)
+          AND ($3::TEXT IS NULL OR b.city = $3)
+        GROUP BY 1
+      `, params) : Promise.resolve({ rows: [] as Array<Record<string, unknown>> }),
+      canDebtors ? this.db.query(`
+        WITH overdue AS (
+          SELECT i.tenant_id,
+                 COUNT(*)::INT AS overdue_count,
+                 COALESCE(SUM(COALESCE(s.remaining_amount, i.total)), 0)::FLOAT AS overdue_amount,
+                 MAX(CURRENT_DATE - i.due_date)::INT AS oldest_days
+          FROM invoices i
+          LEFT JOIN invoice_payment_summary s ON s.invoice_id = i.id
+          LEFT JOIN buildings b ON b.id = i.building_id
+          WHERE i.organization_id = $1
+            AND i.deleted_at IS NULL
+            AND i.status NOT IN ('PAID', 'CANCELLED')
+            AND i.due_date < CURRENT_DATE
+            AND COALESCE(s.remaining_amount, i.total) > 0
+            AND ($2::INT IS NULL OR b.id = $2)
+            AND ($3::TEXT IS NULL OR b.city = $3)
+          GROUP BY i.tenant_id
+        )
+        SELECT o.tenant_id,
+               COALESCE(${tenantName}, 'Locataire #' || o.tenant_id) AS tenant_name,
+               o.overdue_count, o.overdue_amount, o.oldest_days,
+               SUM(o.overdue_amount) OVER ()::FLOAT AS total_overdue,
+               COUNT(*) OVER ()::INT AS debtors_count
+        FROM overdue o
+        LEFT JOIN tenants t ON t.id = o.tenant_id AND t.organization_id = $1
+        ORDER BY o.overdue_amount DESC, o.tenant_id
+        LIMIT 10
+      `, params) : Promise.resolve({ rows: [] as Array<Record<string, unknown>> }),
+      canUnits ? this.db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE u.status IN ('VACANT', 'AVAILABLE'))::INT AS vacant_units,
+          COUNT(*)::INT AS total_units,
+          COALESCE(SUM(u.monthly_rent) FILTER (WHERE u.status IN ('VACANT', 'AVAILABLE')), 0)::FLOAT AS vacant_rent,
+          COALESCE(SUM(u.monthly_rent), 0)::FLOAT AS theoretical_rent
+        FROM units u
+        JOIN buildings b ON b.id = u.building_id
+        WHERE u.organization_id = $1
+          AND u.deleted_at IS NULL
+          AND COALESCE(u.is_building_wide, FALSE) = FALSE
+          AND ($2::INT IS NULL OR b.id = $2)
+          AND ($3::TEXT IS NULL OR b.city = $3)
+      `, params) : Promise.resolve({ rows: [] as Array<Record<string, unknown>> }),
+      canUnits ? this.db.query(`
+        SELECT b.id AS building_id, b.name AS building_name,
+               COUNT(*) FILTER (WHERE u.status IN ('VACANT', 'AVAILABLE'))::INT AS vacant_units,
+               COUNT(*)::INT AS total_units,
+               COALESCE(SUM(u.monthly_rent) FILTER (WHERE u.status IN ('VACANT', 'AVAILABLE')), 0)::FLOAT AS vacant_rent
+        FROM units u
+        JOIN buildings b ON b.id = u.building_id
+        WHERE u.organization_id = $1
+          AND u.deleted_at IS NULL
+          AND COALESCE(u.is_building_wide, FALSE) = FALSE
+          AND b.deleted_at IS NULL
+          AND ($2::INT IS NULL OR b.id = $2)
+          AND ($3::TEXT IS NULL OR b.city = $3)
+        GROUP BY b.id, b.name
+        HAVING COUNT(*) FILTER (WHERE u.status IN ('VACANT', 'AVAILABLE')) > 0
+        ORDER BY vacant_rent DESC, b.name
+        LIMIT 8
+      `, params) : Promise.resolve({ rows: [] as Array<Record<string, unknown>> }),
+      canLeases ? this.db.query(`
+        WITH months AS (
+          SELECT TO_CHAR(m, 'YYYY-MM') AS month, m::DATE AS month_start
+          FROM generate_series(date_trunc('month', CURRENT_DATE), date_trunc('month', CURRENT_DATE) + INTERVAL '5 months', INTERVAL '1 month') AS m
+        ),
+        active AS (
+          SELECT l.end_date,
+                 CASE WHEN COALESCE(l.lease_total_amount, 0) > 0 THEN l.lease_total_amount
+                      ELSE COALESCE(l.monthly_rent, 0) + COALESCE(l.maintenance_fee_amount, 0) + COALESCE(l.monthly_syndic_amount, 0) + COALESCE(l.other_charges_amount, 0)
+                 END::FLOAT AS rent
+          FROM leases l
+          JOIN units u ON u.id = l.unit_id
+          JOIN buildings b ON b.id = u.building_id
+          WHERE l.organization_id = $1
+            AND l.deleted_at IS NULL
+            AND l.status = 'ACTIVE'
+            AND l.end_date IS NOT NULL
+            AND ($2::INT IS NULL OR b.id = $2)
+            AND ($3::TEXT IS NULL OR b.city = $3)
+        )
+        SELECT m.month,
+               COUNT(a.end_date)::INT AS lease_count,
+               COALESCE(SUM(a.rent), 0)::FLOAT AS rent_amount,
+               (SELECT COUNT(*)::INT FROM active WHERE end_date < CURRENT_DATE) AS expired_count,
+               (SELECT COALESCE(SUM(rent), 0)::FLOAT FROM active WHERE end_date < CURRENT_DATE) AS expired_rent
+        FROM months m
+        LEFT JOIN active a ON a.end_date >= m.month_start AND a.end_date < (m.month_start + INTERVAL '1 month') AND a.end_date >= CURRENT_DATE
+        GROUP BY m.month, m.month_start
+        ORDER BY m.month_start
+      `, params) : Promise.resolve({ rows: [] as Array<Record<string, unknown>> }),
+      canLeases && can('tenants.read') ? this.db.query(`
+        SELECT l.id AS lease_id, l.lease_number, l.end_date::TEXT AS end_date,
+               (l.end_date - CURRENT_DATE)::INT AS days_left,
+               COALESCE(${tenantName}, 'Locataire #' || l.tenant_id) AS tenant_name,
+               u.number AS unit_number, b.name AS building_name,
+               CASE WHEN COALESCE(l.lease_total_amount, 0) > 0 THEN l.lease_total_amount
+                    ELSE COALESCE(l.monthly_rent, 0) + COALESCE(l.maintenance_fee_amount, 0) + COALESCE(l.monthly_syndic_amount, 0) + COALESCE(l.other_charges_amount, 0)
+               END::FLOAT AS rent
+        FROM leases l
+        JOIN units u ON u.id = l.unit_id
+        JOIN buildings b ON b.id = u.building_id
+        LEFT JOIN tenants t ON t.id = l.tenant_id AND t.organization_id = $1
+        WHERE l.organization_id = $1
+          AND l.deleted_at IS NULL
+          AND l.status = 'ACTIVE'
+          AND l.end_date IS NOT NULL
+          AND l.end_date >= CURRENT_DATE
+          AND l.end_date < CURRENT_DATE + INTERVAL '6 months'
+          AND ($2::INT IS NULL OR b.id = $2)
+          AND ($3::TEXT IS NULL OR b.city = $3)
+        ORDER BY l.end_date, l.id
+        LIMIT 5
+      `, params) : Promise.resolve({ rows: [] as Array<Record<string, unknown>> }),
+    ]);
+
+    const agingOrder = ['NOT_DUE', 'D1_30', 'D31_60', 'D61_90', 'D90_PLUS'];
+    const agingByBucket = new Map(aging.rows.map((row) => [String(row.bucket), row]));
+    const vacancyRow = vacancy.rows[0] ?? null;
+    return {
+      available: { aging: canInvoices, debtors: canDebtors, vacancy: canUnits, expirations: canLeases },
+      aging: canInvoices
+        ? agingOrder.map((bucket) => ({
+            bucket,
+            invoice_count: Number(agingByBucket.get(bucket)?.invoice_count ?? 0),
+            amount: Number(agingByBucket.get(bucket)?.amount ?? 0),
+          }))
+        : [],
+      top_debtors: debtors.rows,
+      vacancy: vacancyRow
+        ? {
+            vacant_units: Number(vacancyRow.vacant_units ?? 0),
+            total_units: Number(vacancyRow.total_units ?? 0),
+            vacant_rent: Number(vacancyRow.vacant_rent ?? 0),
+            theoretical_rent: Number(vacancyRow.theoretical_rent ?? 0),
+            by_building: vacancyByBuilding.rows,
+          }
+        : null,
+      lease_expirations: {
+        months: expirations.rows.map((row) => ({
+          month: row.month,
+          lease_count: Number(row.lease_count ?? 0),
+          rent_amount: Number(row.rent_amount ?? 0),
+        })),
+        expired_active_count: Number(expirations.rows[0]?.expired_count ?? 0),
+        expired_active_rent: Number(expirations.rows[0]?.expired_rent ?? 0),
+        upcoming: upcoming.rows,
+      },
+      generated_at: new Date().toISOString(),
+    };
+  }
+
   private percentChange(previous: number, current: number) {
     if (!previous && !current) return 0;
     if (!previous) return 100;
