@@ -22,6 +22,7 @@ import { api, exportExcel, statusLabel } from '../api';
 import { EmptyState, LoadingState, PageHeader } from '../components';
 import { useAuth } from '../auth';
 import { getPaymentsBranding } from '../core/utils/payments-branding';
+import { DashboardInsights } from './DashboardInsights';
 
 type ChartPoint = { name: string; value: number };
 
@@ -309,8 +310,10 @@ export function Dashboard() {
     [summary],
   );
 
+  const hasMaintenanceSection = canSeeMaintenanceAnalytics;
+
   return (
-    <section>
+    <section className="dash2">
       <PageHeader
         title="Tableau de bord BI"
         action={(
@@ -323,17 +326,17 @@ export function Dashboard() {
         )}
       />
 
-      <div className="quick-form dashboard-filters">
-        <select value={filters.period} onChange={(event) => setFilters({ ...filters, period: event.target.value })}>
+      <div className="quick-form dashboard-filters dash2-filters">
+        <select value={filters.period} onChange={(event) => setFilters({ ...filters, period: event.target.value })} aria-label="Période">
           <option value="month">Période : mois courant</option>
           <option value="quarter">Trimestre</option>
           <option value="year">Année</option>
         </select>
-        <select value={filters.buildingId} onChange={(event) => setFilters({ ...filters, buildingId: event.target.value })}>
+        <select value={filters.buildingId} onChange={(event) => setFilters({ ...filters, buildingId: event.target.value })} aria-label="Immeuble">
           <option value="">Tous les immeubles</option>
           {(summary?.buildings_options ?? []).map((building) => <option key={building.id} value={building.id}>{building.name}</option>)}
         </select>
-        <select value={filters.city} onChange={(event) => setFilters({ ...filters, city: event.target.value })}>
+        <select value={filters.city} onChange={(event) => setFilters({ ...filters, city: event.target.value })} aria-label="Ville">
           <option value="">Toutes les villes</option>
           {(summary?.cities ?? []).map((city) => <option key={city} value={city}>{city}</option>)}
         </select>
@@ -348,26 +351,105 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      <div className="finance-band dashboard-finance">
+      <div className="dash2-updated">Dernière mise à jour : {summary?.last_updated_at ? new Date(summary.last_updated_at).toLocaleString('fr-FR') : '-'}</div>
+
+      <div className="finance-band dashboard-finance dash2-hero">
         <FinanceKpi label="Total facturé" value={summary?.total_invoiced} trend={summary?.trends?.total_invoiced} currency={filters.currency} />
         <FinanceKpi label="Total encaissé" value={summary?.total_collected} trend={summary?.trends?.total_collected} currency={filters.currency} />
         <FinanceKpi label="Restant dû" value={summary?.total_remaining} trend={summary?.trends?.total_remaining} currency={filters.currency} />
       </div>
 
-      <div className="metrics-grid dashboard-metrics">
-        {cards.map(([label, value, Icon, path]) => (
-          <article className="metric-card clickable kpi-button" key={label} onClick={() => navigate(path)}>
-            <Icon size={22} />
-            <span>{label}</span>
-            <strong>{value ?? '-'}</strong>
-          </article>
-        ))}
+      <h2 className="dash2-section-title">À surveiller</h2>
+      <div className="dash2-grid dash2-grid-2">
+        <InsightCard title="Performance des encaissements" icon={TrendingUp}>
+          {loading && !summary ? (
+            <LoadingState message="Chargement de la performance..." />
+          ) : (
+            <>
+              <div className="dash2-rate">
+                <div className="dash2-rate-head">
+                  <strong>{formatPercent(collectionInsight.rate)} %</strong>
+                  <span className={`dash2-badge dash2-badge-${collectionInsight.rate < 50 ? 'danger' : collectionInsight.rate < 75 ? 'warning' : 'ok'}`}>{collectionInsight.status}</span>
+                </div>
+                <div className="dash2-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(collectionInsight.rate, 100)} aria-label="Taux d'encaissement">
+                  <div style={{ width: `${Math.min(Math.max(collectionInsight.rate, 0), 100)}%` }} />
+                </div>
+                <small>Taux d'encaissement · évolution vs période précédente : {collectionInsight.trend >= 0 ? '+' : ''}{formatPercent(collectionInsight.trend)} %</small>
+              </div>
+              <div className="dashboard-insight-grid">
+                <InsightMetric label="Montant facturé" value={`${formatMoney(collectionInsight.invoiced)} ${filters.currency}`} />
+                <InsightMetric label="Montant encaissé" value={`${formatMoney(collectionInsight.collected)} ${filters.currency}`} />
+                <InsightMetric label="Restant à encaisser" value={`${formatMoney(collectionInsight.remaining)} ${filters.currency}`} />
+              </div>
+              <div className="dashboard-insight-actions">
+                {can('invoices.read') ? (
+                  <button type="button" className="secondary" onClick={() => navigate('/invoices?filter=impayes')}>
+                    Voir les impayés
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </InsightCard>
+
+        <InsightCard title="Risque locatif et échéances" icon={AlertTriangle}>
+          {loading && !summary ? (
+            <LoadingState message="Chargement du risque locatif..." />
+          ) : (
+            <>
+              <div className={`dash2-risk-banner${rentalRiskInsight.immediateAttentionCount > 0 ? ' is-alert' : ''}`}>
+                <strong>{rentalRiskInsight.message}</strong>
+                <span>{rentalRiskInsight.immediateAttentionCount} point{rentalRiskInsight.immediateAttentionCount > 1 ? 's' : ''} d'attention immédiate</span>
+              </div>
+              <div className="dashboard-insight-grid">
+                <InsightMetric label="Factures en retard" value={String(rentalRiskInsight.overdueInvoices)} />
+                <InsightMetric label="Montant en retard" value={`${formatMoney(rentalRiskInsight.overdueAmount)} ${filters.currency}`} />
+                <InsightMetric label="Baux expirant sous 30 jours" value={String(rentalRiskInsight.expiringLeases)} />
+                <InsightMetric label="Unités vacantes" value={String(rentalRiskInsight.vacantUnits)} />
+              </div>
+              <div className="dashboard-insight-actions">
+                {can('invoices.read') ? <button type="button" className="secondary" onClick={() => navigate('/invoices?filter=impayes')}>Voir les impayés</button> : null}
+                {can('documents.read') ? <button type="button" className="secondary" onClick={() => navigate('/leases')}>Voir les baux à renouveler</button> : null}
+                {can('units.read') ? <button type="button" className="secondary" onClick={() => navigate('/rental-units?status=VACANT')}>Voir les unités vacantes</button> : null}
+              </div>
+            </>
+          )}
+        </InsightCard>
       </div>
 
-      <div className="dashboard-updated">Dernière mise à jour : {summary?.last_updated_at ? new Date(summary.last_updated_at).toLocaleString('fr-FR') : '-'}</div>
+      <h2 className="dash2-section-title">Vue d'ensemble</h2>
+      <div className="metrics-grid dashboard-metrics dash2-counters">
+        {cards.map(([label, value, Icon, path]) => {
+          const numeric = Number(value ?? 0);
+          const tone = (label === 'Impayés / retards' && numeric > 0) ? ' danger' : (label === 'Alertes stock' && numeric > 0) ? ' warning' : '';
+          return (
+            <article className={`metric-card clickable kpi-button${tone}`} key={label} onClick={() => navigate(path)}>
+              <Icon size={20} />
+              <span>{label}</span>
+              <strong>{value ?? '-'}</strong>
+            </article>
+          );
+        })}
+      </div>
 
-      <div className="chart-grid dashboard-chart-grid">
-        <article className="chart-card dashboard-analytics-card">
+      <h2 className="dash2-section-title">Revenus et encaissements</h2>
+      <div className="dash2-grid dash2-grid-wide">
+        <article className="chart-card dashboard-analytics-card dash2-card">
+          <h3>Encaissements - 12 derniers mois</h3>
+          {loading && !summary ? (
+            <LoadingState message="Chargement des encaissements..." />
+          ) : collectionsByMonth.some((item) => item.value > 0) ? (
+            <VerticalBarChart
+              data={collectionsByMonth}
+              onClick={() => navigate('/payments')}
+              valueLabelFormatter={(value) => value > 0 ? `${formatMoney(value)} ${filters.currency}` : ''}
+            />
+          ) : (
+            <EmptyState title="Aucun encaissement enregistré durant les 12 derniers mois." />
+          )}
+        </article>
+
+        <article className="chart-card dashboard-analytics-card dash2-card">
           <h3>Revenus par immeuble</h3>
           {loading && !summary ? (
             <LoadingState message="Chargement des revenus..." />
@@ -390,23 +472,13 @@ export function Dashboard() {
             <EmptyState title="Aucune donnée de revenus par immeuble sur la période sélectionnée." />
           )}
         </article>
+      </div>
 
-        <article className="chart-card dashboard-analytics-card">
-          <h3>Encaissements - 12 derniers mois</h3>
-          {loading && !summary ? (
-            <LoadingState message="Chargement des encaissements..." />
-          ) : collectionsByMonth.some((item) => item.value > 0) ? (
-            <VerticalBarChart
-              data={collectionsByMonth}
-              onClick={() => navigate('/payments')}
-              valueLabelFormatter={(value) => value > 0 ? `${formatMoney(value)} ${filters.currency}` : '0'}
-            />
-          ) : (
-            <EmptyState title="Aucun encaissement enregistré durant les 12 derniers mois." />
-          )}
-        </article>
+      <DashboardInsights buildingId={filters.buildingId} city={filters.city} />
 
-        <article className="chart-card dashboard-analytics-card">
+      <h2 className="dash2-section-title">Portefeuille locatif</h2>
+      <div className="dash2-grid dash2-grid-auto">
+        <article className="chart-card dashboard-analytics-card dash2-card">
           <h3>Factures par statut</h3>
           {loading && !summary ? (
             <LoadingState message="Chargement des statuts de facture..." />
@@ -424,14 +496,14 @@ export function Dashboard() {
           )}
         </article>
 
-        <article className="chart-card dashboard-analytics-card">
+        <article className="chart-card dashboard-analytics-card dash2-card">
           <h3>Occupation</h3>
           {loading && !summary ? (
             <LoadingState message="Chargement de l'occupation..." />
           ) : occupancyDonut.length ? (
             <PieDonutChart
               data={occupancyDonut}
-              centerTitle="Taux d'occupation"
+              centerTitle="Occupation"
               centerValue={`${formatPercent(occupancyRate)} %`}
               centerFooter={`${occupancyDonut.reduce((sum, item) => sum + item.value, 0)} unités`}
               onClick={(item) => item.path ? navigate(item.path) : undefined}
@@ -442,8 +514,29 @@ export function Dashboard() {
           )}
         </article>
 
+        {canSeeTenantSolvency ? (
+          <article className="chart-card dashboard-analytics-card dash2-card">
+            <h3>Locataires par solvabilité</h3>
+            <p className="dashboard-card-subtitle">Analyse déterministe sur la période filtrée du Dashboard.</p>
+            {loading && !summary ? (
+              <LoadingState message="Chargement de la solvabilité..." />
+            ) : tenantSolvency.length ? (
+              <PieDonutChart
+                data={tenantSolvency}
+                centerTitle="Évalués"
+                centerValue={String(evaluatedTenants)}
+                centerFooter="sur la période"
+                onClick={() => navigate('/tenants')}
+                valueFormatter={(value) => `${value} locataire${value > 1 ? 's' : ''}`}
+              />
+            ) : (
+              <EmptyState title="Aucune donnée financière suffisante pour évaluer la solvabilité des locataires." />
+            )}
+          </article>
+        ) : null}
+
         {canSeeTenantRentAnalytics ? (
-          <article className="chart-card dashboard-analytics-card">
+          <article className="chart-card dashboard-analytics-card dash2-card">
             <h3>Locataires par niveau de loyer</h3>
             <p className="dashboard-card-subtitle">Tranches calculées dans la devise affichée du Dashboard.</p>
             {loading && !summary ? (
@@ -457,7 +550,7 @@ export function Dashboard() {
                   tooltip: band.tooltip,
                 }))}
                 onClick={() => navigate('/tenants')}
-                valueLabelFormatter={(value) => `${value} locataire${value > 1 ? 's' : ''}`}
+                valueLabelFormatter={(value) => String(value)}
                 axisFormatter={(value) => String(Math.round(value))}
               />
             ) : (
@@ -465,115 +558,45 @@ export function Dashboard() {
             )}
           </article>
         ) : null}
-
-        {canSeeMaintenanceAnalytics ? (
-          <article className="chart-card dashboard-analytics-card">
-            <h3>Immeubles par nombre de maintenances</h3>
-            <p className="dashboard-card-subtitle">{maintenanceByBuilding.length >= 10 ? 'Top 10 des immeubles les plus sollicités.' : 'Classement des immeubles les plus sollicités.'}</p>
-            {loading && !summary ? (
-              <LoadingState message="Chargement des maintenances par immeuble..." />
-            ) : maintenanceByBuilding.length ? (
-              <HorizontalBarChart data={maintenanceByBuilding} onClick={(item) => item.path ? navigate(item.path) : undefined} />
-            ) : (
-              <EmptyState title="Aucune maintenance enregistrée par immeuble sur la période sélectionnée." />
-            )}
-          </article>
-        ) : null}
-
-        {canSeeTenantSolvency ? (
-          <article className="chart-card dashboard-analytics-card">
-            <h3>Locataires par solvabilité</h3>
-            <p className="dashboard-card-subtitle">Analyse déterministe sur la période filtrée du Dashboard.</p>
-            {loading && !summary ? (
-              <LoadingState message="Chargement de la solvabilité..." />
-            ) : tenantSolvency.length ? (
-              <PieDonutChart
-                data={tenantSolvency}
-                centerTitle="Locataires évalués"
-                centerValue={String(evaluatedTenants)}
-                centerFooter="sur la période"
-                onClick={() => navigate('/tenants')}
-                valueFormatter={(value) => `${value} locataire${value > 1 ? 's' : ''}`}
-              />
-            ) : (
-              <EmptyState title="Aucune donnée financière suffisante pour évaluer la solvabilité des locataires." />
-            )}
-          </article>
-        ) : null}
-
-        {canSeeMaintenanceAnalytics ? (
-          <article className="chart-card dashboard-analytics-card">
-            <h3>Maintenances par type</h3>
-            <p className="dashboard-card-subtitle">Les catégories sans libellé exploitable sont regroupées dans « Autres ».</p>
-            {loading && !summary ? (
-              <LoadingState message="Chargement des types de maintenance..." />
-            ) : maintenanceByType.length ? (
-              <PieDonutChart
-                data={maintenanceByType}
-                centerTitle="Maintenances"
-                centerValue={String(maintenanceByType.reduce((sum, item) => sum + item.value, 0))}
-                centerFooter="catégorisées"
-                onClick={() => navigate('/maintenance')}
-                valueFormatter={(value) => `${value} maintenance${value > 1 ? 's' : ''}`}
-              />
-            ) : (
-              <EmptyState title="Aucune maintenance catégorisée sur la période sélectionnée." />
-            )}
-          </article>
-        ) : null}
-
-        <InsightCard title="Performance des encaissements" icon={TrendingUp}>
-          {loading && !summary ? (
-            <LoadingState message="Chargement de la performance..." />
-          ) : (
-            <>
-              <div className="dashboard-insight-grid">
-                <InsightMetric label="Montant facturé" value={`${formatMoney(collectionInsight.invoiced)} ${filters.currency}`} />
-                <InsightMetric label="Montant encaissé" value={`${formatMoney(collectionInsight.collected)} ${filters.currency}`} />
-                <InsightMetric label="Taux d'encaissement" value={`${formatPercent(collectionInsight.rate)} %`} />
-                <InsightMetric label="Restant à encaisser" value={`${formatMoney(collectionInsight.remaining)} ${filters.currency}`} />
-              </div>
-              <div className="dashboard-insight-summary">
-                <strong>{collectionInsight.status}</strong>
-                <span>
-                  Évolution vs période précédente : {collectionInsight.trend >= 0 ? '+' : ''}{formatPercent(collectionInsight.trend)} %
-                </span>
-              </div>
-              <div className="dashboard-insight-actions">
-                {can('invoices.read') ? (
-                  <button type="button" className="secondary" onClick={() => navigate('/invoices?filter=impayes')}>
-                    Voir les impayés
-                  </button>
-                ) : null}
-              </div>
-            </>
-          )}
-        </InsightCard>
-
-        <InsightCard title="Risque locatif et échéances" icon={AlertTriangle}>
-          {loading && !summary ? (
-            <LoadingState message="Chargement du risque locatif..." />
-          ) : (
-            <>
-              <div className="dashboard-insight-grid">
-                <InsightMetric label="Factures en retard" value={String(rentalRiskInsight.overdueInvoices)} />
-                <InsightMetric label="Montant en retard" value={`${formatMoney(rentalRiskInsight.overdueAmount)} ${filters.currency}`} />
-                <InsightMetric label="Baux expirant sous 30 jours" value={String(rentalRiskInsight.expiringLeases)} />
-                <InsightMetric label="Unités vacantes" value={String(rentalRiskInsight.vacantUnits)} />
-                <InsightMetric label="Attention immédiate" value={String(rentalRiskInsight.immediateAttentionCount)} />
-              </div>
-              <div className="dashboard-insight-summary">
-                <strong>{rentalRiskInsight.message}</strong>
-              </div>
-              <div className="dashboard-insight-actions">
-                {can('invoices.read') ? <button type="button" className="secondary" onClick={() => navigate('/invoices?filter=impayes')}>Voir les impayés</button> : null}
-                {can('documents.read') ? <button type="button" className="secondary" onClick={() => navigate('/leases')}>Voir les baux à renouveler</button> : null}
-                {can('units.read') ? <button type="button" className="secondary" onClick={() => navigate('/rental-units?status=VACANT')}>Voir les unités vacantes</button> : null}
-              </div>
-            </>
-          )}
-        </InsightCard>
       </div>
+
+      {hasMaintenanceSection ? (
+        <>
+          <h2 className="dash2-section-title">Maintenance</h2>
+          <div className="dash2-grid dash2-grid-2">
+            <article className="chart-card dashboard-analytics-card dash2-card">
+              <h3>Immeubles par nombre de maintenances</h3>
+              <p className="dashboard-card-subtitle">{maintenanceByBuilding.length >= 10 ? 'Top 10 des immeubles les plus sollicités.' : 'Classement des immeubles les plus sollicités.'}</p>
+              {loading && !summary ? (
+                <LoadingState message="Chargement des maintenances par immeuble..." />
+              ) : maintenanceByBuilding.length ? (
+                <HorizontalBarChart data={maintenanceByBuilding} onClick={(item) => item.path ? navigate(item.path) : undefined} />
+              ) : (
+                <EmptyState title="Aucune maintenance enregistrée par immeuble sur la période sélectionnée." />
+              )}
+            </article>
+
+            <article className="chart-card dashboard-analytics-card dash2-card">
+              <h3>Maintenances par type</h3>
+              <p className="dashboard-card-subtitle">Les catégories sans libellé exploitable sont regroupées dans « Autres ».</p>
+              {loading && !summary ? (
+                <LoadingState message="Chargement des types de maintenance..." />
+              ) : maintenanceByType.length ? (
+                <PieDonutChart
+                  data={maintenanceByType}
+                  centerTitle="Maintenances"
+                  centerValue={String(maintenanceByType.reduce((sum, item) => sum + item.value, 0))}
+                  centerFooter="catégorisées"
+                  onClick={() => navigate('/maintenance')}
+                  valueFormatter={(value) => `${value} maintenance${value > 1 ? 's' : ''}`}
+                />
+              ) : (
+                <EmptyState title="Aucune maintenance catégorisée sur la période sélectionnée." />
+              )}
+            </article>
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -713,47 +736,29 @@ function PieDonutChart({
             <text x="60" y="79" textAnchor="middle" className="dashboard-donut-center-footer">{centerFooter}</text>
           </svg>
         </div>
-        <div className={`dashboard-donut-tooltip${activeItem ? ' is-visible' : ''}`} role="status" aria-live="polite">
-          {activeItem ? (
-            <>
-              <div className="dashboard-donut-tooltip-head">
-                <span className="donut-dot" style={{ background: activeItem.color }} />
-                <strong>{activeItem.label}</strong>
-              </div>
-              <div className="dashboard-donut-tooltip-value">{valueFormatter(activeItem.numericValue)}</div>
-              <div className="dashboard-donut-tooltip-meta">
-                <span>{activeItem.percent}%</span>
-                <span>Total: {valueFormatter(total)}</span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="dashboard-donut-tooltip-head">
-                <strong>Détail du segment</strong>
-              </div>
-              <div className="dashboard-donut-tooltip-hint">
-                Survolez ou touchez une portion du graphique pour afficher sa valeur et son pourcentage.
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-      {chartData.length > 1 ? (
-        <div className="dashboard-donut-mini-legend" aria-label={`Légende ${centerTitle}`}>
+        <ul className="dash2-legend" aria-label={`Légende ${centerTitle}`}>
           {chartData.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`dashboard-donut-mini-legend-item${activeItem?.key === item.key ? ' is-active' : ''}`}
-              onClick={() => activateItem(item)}
-              title={item.tooltip}
-            >
-              <span className="donut-dot" style={{ background: item.color }} />
-              <span>{item.label}</span>
-            </button>
+            <li key={item.key}>
+              <button
+                type="button"
+                className={`dash2-legend-row${activeItem?.key === item.key ? ' is-active' : ''}`}
+                onClick={() => activateItem(item)}
+                onMouseEnter={() => setHoveredKey(item.key)}
+                onMouseLeave={() => setHoveredKey((current) => (current === item.key ? null : current))}
+                title={item.tooltip}
+              >
+                <span className="donut-dot" style={{ background: item.color }} />
+                <span className="dash2-legend-label">{item.label}</span>
+                <strong>{valueFormatter(item.numericValue)}</strong>
+                <em>{item.percent}%</em>
+              </button>
+            </li>
           ))}
-        </div>
-      ) : null}
+        </ul>
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {activeItem ? `${activeItem.label} : ${valueFormatter(activeItem.numericValue)}, ${activeItem.percent}%` : ''}
+      </span>
     </div>
   );
 }

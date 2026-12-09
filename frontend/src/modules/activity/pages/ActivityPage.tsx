@@ -530,17 +530,21 @@ export function ActivityPage() {
   }
 
   return (
-    <section className="activity-page">
+    <section className="activity-page act2">
       <PageHeader title="Centre d'activité" />
       <SuccessMessage message={success} />
 
-      <div className="activity-greeting">
-        <strong>Bonjour {user?.name ?? 'Utilisateur'}</strong>
-        <span>
-          {validations.length} validation{validations.length > 1 ? 's' : ''},
-          {' '} {alerts.length} alerte{alerts.length > 1 ? 's' : ''},
-          {' '} {progress.remaining} tâche{progress.remaining > 1 ? 's' : ''} à traiter aujourd'hui.
-        </span>
+      <div className="act2-top">
+      <div className="activity-greeting act2-greeting">
+        <div className="act2-hello">
+          <strong>Bonjour {user?.name ?? 'Utilisateur'}</strong>
+          <small>{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</small>
+        </div>
+        <div className="act2-chips">
+          <span className={`act2-chip${alerts.length > 0 ? ' is-alert' : ''}`}><strong>{alerts.length}</strong> alerte{alerts.length > 1 ? 's' : ''}</span>
+          <span className={`act2-chip${validations.length > 0 ? ' is-warning' : ''}`}><strong>{validations.length}</strong> validation{validations.length > 1 ? 's' : ''}</span>
+          <span className="act2-chip"><strong>{progress.remaining}</strong> tâche{progress.remaining > 1 ? 's' : ''} à traiter aujourd'hui</span>
+        </div>
       </div>
 
       <div className="activity-search-panel detail-section">
@@ -576,6 +580,8 @@ export function ActivityPage() {
         ) : null}
       </div>
 
+      </div>
+
       <div className="activity-kpi-grid">
         {overviewCards.map((item) => (
           <article className={`activity-kpi-card ${item.tone}`} key={item.label}>
@@ -585,54 +591,7 @@ export function ActivityPage() {
         ))}
       </div>
 
-      <div className="activity-two-column">
-        <section className="detail-section activity-panel">
-          <div className="activity-panel-head">
-            <div>
-              <h4>Accès rapides</h4>
-              <p>Les raccourcis affichés dépendent uniquement des permissions de l'utilisateur connecté.</p>
-            </div>
-          </div>
-          {quickActions.length ? (
-            <div className="activity-quick-grid">
-              {quickActions.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="activity-quick-card"
-                  onClick={() => navigate(item.path)}
-                >
-                  <span className="activity-quick-icon">{item.icon}</span>
-                  <strong>{item.label}</strong>
-                  <small>{item.description}</small>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="Aucun accès rapide disponible."
-              message="Vos permissions actuelles ne donnent accès à aucune action directe depuis ce Centre d'activité."
-            />
-          )}
-        </section>
-
-        <section className="detail-section activity-panel">
-          <div className="activity-panel-head">
-            <div>
-              <h4>Progression du jour</h4>
-              <p>Suivi compact des tâches, validations et actions déjà clôturées.</p>
-            </div>
-          </div>
-          <div className="activity-progress-grid">
-            <div><span>Tâches terminées</span><strong>{progress.done}</strong></div>
-            <div><span>Tâches restantes</span><strong>{progress.remaining}</strong></div>
-            <div><span>Validations traitées</span><strong>{progress.validations_done}</strong></div>
-            <div><span>Objectif atteint</span><strong>{progress.percent}%</strong></div>
-          </div>
-          <div className="bar-track"><div className="bar-fill" style={{ width: `${progress.percent}%` }} /></div>
-        </section>
-      </div>
-
+      <div className="act2-main">
       <section className="detail-section activity-panel">
         <div className="activity-panel-head">
           <div>
@@ -702,6 +661,54 @@ export function ActivityPage() {
           )}
         </div>
       </section>
+      <aside className="act2-aside">
+        <section className="detail-section activity-panel">
+          <div className="activity-panel-head">
+            <div>
+              <h4>Progression du jour</h4>
+              <p>Suivi compact des tâches, validations et actions déjà clôturées.</p>
+            </div>
+          </div>
+          <div className="activity-progress-grid">
+            <div><span>Tâches terminées</span><strong>{progress.done}</strong></div>
+            <div><span>Tâches restantes</span><strong>{progress.remaining}</strong></div>
+            <div><span>Validations traitées</span><strong>{progress.validations_done}</strong></div>
+            <div><span>Objectif atteint</span><strong>{progress.percent}%</strong></div>
+          </div>
+          <div className="bar-track"><div className="bar-fill" style={{ width: `${progress.percent}%` }} /></div>
+        </section>
+        <section className="detail-section activity-panel">
+          <div className="activity-panel-head">
+            <div>
+              <h4>Accès rapides</h4>
+              <p>Les raccourcis affichés dépendent uniquement des permissions de l'utilisateur connecté.</p>
+            </div>
+          </div>
+          {quickActions.length ? (
+            <div className="activity-quick-grid">
+              {quickActions.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="activity-quick-card"
+                  onClick={() => navigate(item.path)}
+                >
+                  <span className="activity-quick-icon">{item.icon}</span>
+                  <strong>{item.label}</strong>
+                  <small>{item.description}</small>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="Aucun accès rapide disponible."
+              message="Vos permissions actuelles ne donnent accès à aucune action directe depuis ce Centre d'activité."
+            />
+          )}
+        </section>
+
+      </aside>
+      </div>
     </section>
   );
 }
