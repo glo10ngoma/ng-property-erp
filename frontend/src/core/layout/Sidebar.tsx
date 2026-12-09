@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   Activity,
   Archive,
   Boxes,
@@ -81,6 +82,7 @@ const navGroups: NavGroup[] = [
       { to: '/reports', label: 'Rapports', icon: FileText, permission: 'reports.read' },
       { to: '/reports/tenant-accounts', label: 'Contrôle comptes', icon: ShieldCheck, permission: 'reports.read' },
       { to: '/reports/overdue-tenants', label: 'Locataires en retard', icon: ReceiptText, permission: 'reports.read' },
+      { to: '/reports/lease-expirations', label: 'Échéances des baux', icon: CalendarClock, permission: 'dashboard.read' },
     ],
   },
   {

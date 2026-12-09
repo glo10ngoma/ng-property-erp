@@ -83,6 +83,7 @@ import { StockDetailPage } from '../pages/StockDetailPage';
 import { TenantSituation } from '../pages/TenantSituation';
 import { TenantAccountAuditPage } from '../pages/TenantAccountAuditPage';
 import { OverdueTenantsReportPage } from '../pages/OverdueTenantsReportPage';
+import { LeaseExpirationsPage } from '../pages/LeaseExpirationsPage';
 import { TrashPage } from '../pages/TrashPage';
 import { UnitDetail } from '../pages/UnitDetail';
 import { InvoiceDetailPage } from '../modules/invoices/pages/InvoiceDetailPage';
@@ -222,6 +223,7 @@ export function AppRouter() {
           <Route path="/reports/maintenance" element={guarded('reports.read', <ReportsPage />)} />
           <Route path="/reports/tenant-accounts" element={guarded('reports.read', <TenantAccountAuditPage />)} />
           <Route path="/reports/overdue-tenants" element={guarded('reports.read', <OverdueTenantsReportPage />)} />
+          <Route path="/reports/lease-expirations" element={guarded('dashboard.read', <LeaseExpirationsPage />)} />
           <Route path="/documents" element={guarded('documents.read', <DocumentsPage />)} />
           <Route path="/communications" element={guarded('communication.read', <CommunicationsPage />)} />
           <Route path="/workflows" element={guarded('workflow.read', <WorkflowsPage />)} />

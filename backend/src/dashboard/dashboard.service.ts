@@ -518,6 +518,40 @@ export class DashboardService {
     };
   }
 
+  /** Baux actifs triés par date de fin (du plus proche au plus éloigné). Lecture seule. */
+  async leaseSchedule(filters: { buildingId?: number; city?: string } = {}) {
+    const organizationId = this.context.organizationId();
+    const permissions = new Set(this.context.user()?.permissions ?? []);
+    const can = (permission: string) => permissions.has('*') || permissions.has(permission);
+    if (!can('leases.read') || !can('tenants.read')) return { available: false, leases: [] };
+    const buildingFilter = filters.buildingId && Number.isFinite(filters.buildingId) ? filters.buildingId : null;
+    const cityFilter = filters.city || null;
+    const { rows } = await this.db.query(`
+      SELECT l.id AS lease_id, l.lease_number, l.tenant_id,
+             COALESCE(CASE WHEN t.tenant_type = 'COMPANY' THEN NULLIF(BTRIM(COALESCE(t.company_name, '')), '')
+                           ELSE NULLIF(BTRIM(CONCAT(COALESCE(t.first_name, ''), ' ', COALESCE(t.last_name, ''), ' ', COALESCE(t.post_name, ''))), '') END,
+                      'Locataire #' || l.tenant_id) AS tenant_name,
+             u.number AS unit_number, b.name AS building_name,
+             l.start_date::TEXT AS start_date, l.end_date::TEXT AS end_date,
+             (l.end_date - CURRENT_DATE)::INT AS days_left,
+             CASE WHEN COALESCE(l.lease_total_amount, 0) > 0 THEN l.lease_total_amount
+                  ELSE COALESCE(l.monthly_rent, 0) + COALESCE(l.maintenance_fee_amount, 0) + COALESCE(l.monthly_syndic_amount, 0) + COALESCE(l.other_charges_amount, 0)
+             END::FLOAT AS rent
+      FROM leases l
+      JOIN units u ON u.id = l.unit_id
+      JOIN buildings b ON b.id = u.building_id
+      LEFT JOIN tenants t ON t.id = l.tenant_id AND t.organization_id = $1
+      WHERE l.organization_id = $1
+        AND l.deleted_at IS NULL
+        AND l.status = 'ACTIVE'
+        AND ($2::INT IS NULL OR b.id = $2)
+        AND ($3::TEXT IS NULL OR b.city = $3)
+      ORDER BY l.end_date ASC NULLS LAST, l.id
+      LIMIT 500
+    `, [organizationId, buildingFilter, cityFilter]);
+    return { available: true, leases: rows };
+  }
+
   private percentChange(previous: number, current: number) {
     if (!previous && !current) return 0;
     if (!previous) return 100;

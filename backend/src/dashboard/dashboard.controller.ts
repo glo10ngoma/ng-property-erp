@@ -32,4 +32,15 @@ export class DashboardController {
       city,
     });
   }
+
+  @Get('lease-schedule')
+  leaseSchedule(
+    @Query('buildingId') buildingId?: string,
+    @Query('city') city?: string,
+  ) {
+    return this.dashboard.leaseSchedule({
+      buildingId: buildingId ? Number(buildingId) : undefined,
+      city,
+    });
+  }
 }
