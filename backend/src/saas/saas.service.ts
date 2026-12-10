@@ -2656,7 +2656,9 @@ export class SaasService {
       SELECT cm.*, cs.status AS session_status,
              COALESCE(cm.invoice_id, p.invoice_id) AS invoice_id,
              COALESCE(i.invoice_number, pi.invoice_number) AS invoice_number,
-             CONCAT(t.first_name, ' ', t.last_name) AS tenant_name,
+             CASE WHEN t.tenant_type = 'COMPANY' THEN COALESCE(NULLIF(BTRIM(COALESCE(t.company_name, '')), ''), CONCAT(t.first_name, ' ', t.last_name))
+                  ELSE CONCAT(t.first_name, ' ', t.last_name)
+             END AS tenant_name,
              CONCAT(e.first_name, ' ', e.last_name) AS employee_name
              ${shareholderSelect},
              FALSE AS is_locked,
@@ -2702,7 +2704,9 @@ export class SaasService {
               cs.expected_balance, cs.difference_amount,
               COALESCE(i.invoice_number, pi.invoice_number) AS invoice_number,
               COALESCE(i.total, pi.total) AS invoice_total, COALESCE(i.status, pi.status) AS invoice_status,
-              CONCAT(t.first_name, ' ', t.last_name) AS tenant_name,
+              CASE WHEN t.tenant_type = 'COMPANY' THEN COALESCE(NULLIF(BTRIM(COALESCE(t.company_name, '')), ''), CONCAT(t.first_name, ' ', t.last_name))
+                   ELSE CONCAT(t.first_name, ' ', t.last_name)
+              END AS tenant_name,
               t.phone AS tenant_phone, t.email AS tenant_email,
               CONCAT(e.first_name, ' ', e.last_name) AS employee_name,
               u.number AS unit_number, b.name AS building_name
@@ -3822,6 +3826,24 @@ export class SaasService {
     };
   }
 
+  /** Remet à jour le statut des factures liées aux paiements donnés (après suppression ou restauration). */
+  private async refreshInvoicesForPaymentsInTransaction(client: PoolClient, paymentIds: number[]) {
+    const ids = Array.from(new Set(paymentIds.filter((id) => Number.isFinite(id) && id > 0)));
+    if (!ids.length) return;
+    const organizationId = this.context.organizationId();
+    const { rows } = await client.query(
+      `SELECT DISTINCT invoice_id
+       FROM payment_allocations
+       WHERE payment_id = ANY($1::int[])
+         AND organization_id = $2
+         AND invoice_id IS NOT NULL`,
+      [ids, organizationId],
+    );
+    for (const row of rows) {
+      await this.refreshInvoiceStatusInTransaction(client, organizationId, Number(row.invoice_id));
+    }
+  }
+
   private async trashTenantCreditInTransaction(
     client: PoolClient,
     creditId: number,
@@ -3847,8 +3869,10 @@ export class SaasService {
       throw new ConflictException('Ce crédit locataire est déjà dans la corbeille.');
     }
 
+    const touchedPaymentIds: number[] = [];
     const paymentId = Number(credit.source_payment_id ?? 0) || null;
     if (paymentId) {
+      touchedPaymentIds.push(paymentId);
       await this.softDeleteFinanceRows(client, 'cash_movements', 'payment_id', paymentId, reason);
       await this.softDeleteFinanceRows(client, 'payment_allocations', 'payment_id', paymentId, reason);
       await this.softDeleteFinanceRows(client, 'payments', 'id', paymentId, reason);
@@ -3892,6 +3916,7 @@ export class SaasService {
     for (const allocation of allocationRows.rows) {
       const allocationPaymentId = Number(allocation.payment_id ?? 0) || null;
       if (allocationPaymentId) {
+        touchedPaymentIds.push(allocationPaymentId);
         await this.softDeleteFinanceRows(client, 'cash_movements', 'payment_id', allocationPaymentId, reason);
         await this.softDeleteFinanceRows(client, 'payment_allocations', 'payment_id', allocationPaymentId, reason);
         await this.softDeleteFinanceRows(client, 'payments', 'id', allocationPaymentId, reason);
@@ -3916,6 +3941,8 @@ export class SaasService {
          AND deleted_at IS NULL`,
       [creditId, this.context.userId() ?? null, reason, this.context.organizationId()],
     );
+
+    await this.refreshInvoicesForPaymentsInTransaction(client, touchedPaymentIds);
 
     await this.writeFinanceTrashAudit(
       client,
@@ -4202,9 +4229,11 @@ export class SaasService {
       await this.restoreFinanceRows(client, 'tenant_credit_refunds', 'id', Number(refund.id));
     }
 
+    const restoredPaymentIds: number[] = [];
     for (const allocation of deletedAllocations.rows) {
       const allocationPaymentId = Number(allocation.payment_id ?? 0) || null;
       if (allocationPaymentId) {
+        restoredPaymentIds.push(allocationPaymentId);
         await this.restoreFinanceRows(client, 'cash_movements', 'payment_id', allocationPaymentId);
         await this.restoreFinanceRows(client, 'payment_allocations', 'payment_id', allocationPaymentId);
         await this.restoreFinanceRows(client, 'payments', 'id', allocationPaymentId);
@@ -4219,6 +4248,8 @@ export class SaasService {
     }
 
     await this.restoreFinanceRows(client, 'tenant_credits', 'id', creditId);
+    if (sourcePaymentId) restoredPaymentIds.push(sourcePaymentId);
+    await this.refreshInvoicesForPaymentsInTransaction(client, restoredPaymentIds);
 
     const balanceRows = await client.query(
       `SELECT tc.original_amount,
