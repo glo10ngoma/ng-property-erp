@@ -43,6 +43,8 @@ type NavLinkItem = {
   moduleCode?: string;
   soon?: boolean;
   superAdminOnly?: boolean;
+  /** Date de mise en service (AAAA-MM-JJ) : l'étiquette « Nouveau » s'affiche pendant NEW_MENU_DAYS jours. */
+  newSince?: string;
 };
 
 type NavSubgroup = {
@@ -59,6 +61,21 @@ type NavGroup = {
   icon: LucideIcon;
   items: NavEntry[];
 };
+
+/** Durée d'affichage de l'étiquette « Nouveau » sur un menu récemment ajouté. */
+const NEW_MENU_DAYS = 14;
+
+function isNewMenuItem(item: { newSince?: string }) {
+  if (!item.newSince) return false;
+  const since = new Date(`${item.newSince}T00:00:00`).getTime();
+  if (!Number.isFinite(since)) return false;
+  const ageDays = (Date.now() - since) / 86_400_000;
+  return ageDays >= -1 && ageDays < NEW_MENU_DAYS;
+}
+
+function entriesHaveNewItem(entries: NavEntry[]): boolean {
+  return entries.some((entry) => (entry.type === 'subgroup' ? entriesHaveNewItem(entry.items) : isNewMenuItem(entry)));
+}
 
 const STORAGE_KEY = 'ng-property-erp.sidebar.open-groups';
 const STOCK_GROUP_KEY = 'Stock';
@@ -82,7 +99,7 @@ const navGroups: NavGroup[] = [
       { to: '/reports', label: 'Rapports', icon: FileText, permission: 'reports.read' },
       { to: '/reports/tenant-accounts', label: 'Contrôle comptes', icon: ShieldCheck, permission: 'reports.read' },
       { to: '/reports/overdue-tenants', label: 'Locataires en retard', icon: ReceiptText, permission: 'reports.read' },
-      { to: '/reports/lease-expirations', label: 'Échéances des baux', icon: CalendarClock, permission: 'dashboard.read' },
+      { to: '/reports/lease-expirations', label: 'Échéances des baux', icon: CalendarClock, permission: 'dashboard.read', newSince: '2026-12-09' },
     ],
   },
   {
@@ -245,7 +262,7 @@ export function Sidebar() {
                 className={`sidebar-group-toggle${groupActive ? ' active' : ''}`}
                 onClick={() => toggleOpenKey(group.label, setOpenGroups)}
               >
-                <span><Icon size={16} />{group.label}</span>
+                <span><Icon size={16} />{group.label}{!isOpen && entriesHaveNewItem(group.items) ? <i className="sidebar-new-dot" title="Nouveau" /> : null}</span>
                 {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
               </button>
               {isOpen && (
@@ -321,6 +338,7 @@ function SidebarLink({ item, pathname, nested = false, paymentsLabel }: { item: 
       >
         <ItemIcon size={16} />
         {paymentsLabel && item.to === '/payments' ? paymentsLabel : item.label}
+        {isNewMenuItem(item) ? <span className="new-badge sidebar-new-badge" title="Nouveau module">New</span> : null}
       </NavLink>
     );
   }

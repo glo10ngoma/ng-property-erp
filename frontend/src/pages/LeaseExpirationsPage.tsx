@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, exportCsv, money, shortDate } from '../api';
 import { PageHeader } from '../components';
+import { formatLeaseReference } from '../utils/lease-reference';
 
 type LeaseRow = {
   lease_id: number;
@@ -18,6 +19,7 @@ type LeaseRow = {
 };
 
 type Filter = 'ALL' | 'EXPIRED' | '30' | '90' | '180';
+type SortMode = 'END_DATE' | 'TENANT';
 
 function remaining(row: LeaseRow) {
   if (row.days_left === null) return { label: 'Sans échéance', tone: '' };
@@ -32,6 +34,7 @@ export function LeaseExpirationsPage() {
   const [available, setAvailable] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
+  const [sortMode, setSortMode] = useState<SortMode>('END_DATE');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -55,7 +58,7 @@ export function LeaseExpirationsPage() {
 
   const rows = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('fr');
-    return leases.filter((row) => {
+    const filtered = leases.filter((row) => {
       if (filter === 'EXPIRED' && !(row.days_left !== null && row.days_left < 0)) return false;
       if (filter !== 'ALL' && filter !== 'EXPIRED' && !(row.days_left !== null && row.days_left >= 0 && row.days_left <= Number(filter))) return false;
       return !normalized
@@ -64,7 +67,12 @@ export function LeaseExpirationsPage() {
         || String(row.unit_number).toLocaleLowerCase('fr').includes(normalized)
         || String(row.lease_number ?? '').includes(normalized);
     });
-  }, [leases, query, filter]);
+    if (sortMode === 'TENANT') {
+      return [...filtered].sort((a, b) => a.tenant_name.localeCompare(b.tenant_name, 'fr', { sensitivity: 'base', numeric: true })
+        || (a.end_date ?? '9999').localeCompare(b.end_date ?? '9999'));
+    }
+    return filtered;
+  }, [leases, query, filter, sortMode]);
 
   const expired = leases.filter((row) => row.days_left !== null && row.days_left < 0).length;
   const within30 = leases.filter((row) => row.days_left !== null && row.days_left >= 0 && row.days_left <= 30).length;
@@ -72,7 +80,7 @@ export function LeaseExpirationsPage() {
 
   function exportReport() {
     exportCsv('echeances-des-baux.csv', rows.map((row) => ({
-      bail: row.lease_number ?? row.lease_id,
+      bail: formatLeaseReference(row.lease_number, row.lease_id),
       locataire: row.tenant_name,
       immeuble: row.building_name,
       unite: row.unit_number,
@@ -99,7 +107,7 @@ export function LeaseExpirationsPage() {
         )}
       />
       <p className="page-subtitle">
-        Baux actifs classés de la date de fin la plus proche à la plus éloignée. Les baux déjà expirés apparaissent en premier.
+        Baux actifs classés par défaut de la date de fin la plus proche à la plus éloignée (baux expirés en premier). Vous pouvez aussi trier par locataire.
       </p>
 
       {error && <div className="error-message">{error}</div>}
@@ -116,6 +124,10 @@ export function LeaseExpirationsPage() {
           <div className="table-toolbar">
             <div className="toolbar-main">
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un locataire, un immeuble, une unité ou un n° de bail" />
+              <select value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)} aria-label="Trier par">
+                <option value="END_DATE">Tri : échéance la plus proche</option>
+                <option value="TENANT">Tri : locataire (A → Z)</option>
+              </select>
               <select value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
                 <option value="ALL">Toutes les échéances</option>
                 <option value="EXPIRED">Déjà expirés</option>
@@ -125,7 +137,7 @@ export function LeaseExpirationsPage() {
               </select>
             </div>
             <div className="toolbar-actions">
-              <button type="button" className="secondary" onClick={() => { setQuery(''); setFilter('ALL'); }}>Réinitialiser</button>
+              <button type="button" className="secondary" onClick={() => { setQuery(''); setFilter('ALL'); setSortMode('END_DATE'); }}>Réinitialiser</button>
             </div>
           </div>
 
@@ -133,6 +145,7 @@ export function LeaseExpirationsPage() {
             <table>
               <thead>
                 <tr>
+                  <th>N° de bail</th>
                   <th>Locataire</th>
                   <th>Immeuble · Unité</th>
                   <th>Début</th>
@@ -146,6 +159,7 @@ export function LeaseExpirationsPage() {
                   const status = remaining(row);
                   return (
                     <tr key={row.lease_id}>
+                      <td>{formatLeaseReference(row.lease_number, row.lease_id)}</td>
                       <td><Link to={`/tenants/${row.tenant_id}/situation`}><strong>{row.tenant_name}</strong></Link></td>
                       <td>{row.building_name} · {row.unit_number}</td>
                       <td>{shortDate(row.start_date)}</td>
@@ -156,7 +170,7 @@ export function LeaseExpirationsPage() {
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={6}>{loading ? 'Chargement…' : 'Aucun bail ne correspond à ces critères.'}</td></tr>
+                  <tr><td colSpan={7}>{loading ? 'Chargement…' : 'Aucun bail ne correspond à ces critères.'}</td></tr>
                 )}
               </tbody>
             </table>
