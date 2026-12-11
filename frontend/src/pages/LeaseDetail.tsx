@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, FileSpreadsheet, Info, Printer, Receipt, RefreshCcw, ScrollText, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowLeft, Building2, Download, FileSpreadsheet, Info, Printer, Receipt, RefreshCcw, ScrollText, ShieldCheck, Upload } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -74,6 +74,7 @@ export function LeaseDetail() {
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [tab, setTab] = useState<'overview' | 'guarantee' | 'contract' | 'documents' | 'history'>('overview');
   const [loading, setLoading] = useState(true);
   const [contractBusy, setContractBusy] = useState(false);
   const [guaranteePaymentOpen, setGuaranteePaymentOpen] = useState(false);
@@ -579,9 +580,9 @@ export function LeaseDetail() {
   ];
 
   return (
-    <section>
+    <section className="ld2">
       <PageHeader
-        title={`Detail bail ${leaseReference(lease)}`}
+        title={`Détail du bail ${leaseReference(lease)}`}
         action={(
           <div className="page-actions">
             <button className="secondary" onClick={() => navigate('/leases')}><ArrowLeft size={16} />Retour</button>
@@ -605,21 +606,37 @@ export function LeaseDetail() {
       {lease.deleted_at && !lease.archived_at ? <div className="warning-banner">Ce bail se trouve actuellement dans la corbeille. Consultation en lecture seule.</div> : null}
       {lease.archived_at ? <div className="warning-banner">Ce bail est archive definitivement. Consultation en lecture seule.</div> : null}
 
-      <div className="summary-band">
-        <SummaryItem label="Locataire" value={lease.tenant_name} />
-        <SummaryItem label="Type" value={lease.tenant_type === 'COMPANY' ? 'Personne morale' : 'Personne physique'} />
-        <SummaryItem label="Immeuble" value={lease.building_name} />
-        <SummaryItem label="Unite" value={lease.unit_number} />
-        <SummaryItem label="Usage" value={leaseUsageLabel(lease.lease_usage ?? lease.usage_type)} />
-        <SummaryItem label="Activite / destination" value={lease.lease_activity_description || '-'} />
-        <SummaryItem label="Periodicite de paiement" value={billingFrequencyLabel(lease.billing_frequency_months)} />
-        <SummaryItem label="Loyer" value={money(rentAmount)} />
-        <SummaryItem label="Total mensuel" value={money(totalMonthly)} />
-        <SummaryItem label="Garantie" value={`${money(lease.guarantee?.paid_amount ?? lease.rental_guarantee_paid)} / ${money(lease.guarantee?.amount ?? lease.rental_guarantee_amount)}`} />
-        <SummaryItem label="Contrat" value={lease.latest_contract ? contractStatusLabel(lease.latest_contract.status) : 'Non genere'} />
-        <SummaryItem label="Statut" value={statusLabel(lease.status)} />
+      <div className="ld2-hero">
+        <div className="ld2-hero-title">
+          <span><Building2 size={14} />{lease.building_name} · Unité {lease.unit_number}</span>
+          <h3>{lease.tenant_name}</h3>
+          <small>{lease.tenant_type === 'COMPANY' ? 'Personne morale' : 'Personne physique'} · {leaseUsageLabel(lease.lease_usage ?? lease.usage_type)}{lease.lease_activity_description ? ` · ${lease.lease_activity_description}` : ''} · Paiement {String(billingFrequencyLabel(lease.billing_frequency_months)).toLowerCase()}</small>
+          <div className="ld2-hero-status"><StatusBadge value={lease.status} /><span>Contrat : <b>{lease.latest_contract ? contractStatusLabel(lease.latest_contract.status) : 'Non généré'}</b></span><span>Du {shortDate(lease.start_date)} au {lease.end_date ? shortDate(lease.end_date) : 'durée indéterminée'}</span></div>
+        </div>
+        <div className="ld2-hero-figures">
+          <div><span>Loyer</span><strong>{money(rentAmount)}</strong></div>
+          <div><span>Total mensuel</span><strong>{money(totalMonthly)}</strong></div>
+          <div><span>Garantie payée / exigée</span><strong>{money(lease.guarantee?.paid_amount ?? lease.rental_guarantee_paid)} <em>/ {money(lease.guarantee?.amount ?? lease.rental_guarantee_amount)}</em></strong></div>
+        </div>
       </div>
 
+      <div className="ld2-tabs" role="tablist" aria-label="Rubriques du bail">
+        {([
+          ['overview', 'Aperçu'],
+          ['guarantee', hasTenantCredits ? 'Garantie et crédit' : 'Garantie'],
+          ['contract', 'Contrat'],
+          ['documents', 'Documents'],
+          ['history', 'Historique'],
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => setTab(key)}>
+            {label}
+            {key === 'documents' && lease.documents.length > 0 && <b>{lease.documents.length}</b>}
+            {key === 'history' && lease.history.length > 0 && <b>{lease.history.length}</b>}
+          </button>
+        ))}
+      </div>
+
+      <div className="ld2-panel" data-active={tab === 'overview'} data-tab="Aperçu">
       <div className="detail-section report-section">
         <h4>Informations bail</h4>
         <div className="table-wrap">
@@ -647,6 +664,9 @@ export function LeaseDetail() {
         </div>
       </div>
 
+      </div>
+
+      <div className="ld2-panel" data-active={tab === 'guarantee'} data-tab="Garantie et crédit">
       {hasTenantCredits ? (
         <div className="detail-section report-section tenant-credit-lease-card">
           <h4>Crédit locataire disponible</h4>
@@ -719,6 +739,9 @@ export function LeaseDetail() {
         ) : null}
       </div>
 
+      </div>
+
+      <div className="ld2-panel" data-active={tab === 'contract'} data-tab="Contrat">
       <SimpleSection title="Contrat genere" empty="Aucun contrat genere pour ce bail.">
         {lease.latest_contract ? (
           <div className="compact-list">
@@ -782,15 +805,22 @@ export function LeaseDetail() {
         </div>
       </div>
 
+      </div>
+
+      <div className="ld2-panel" data-active={tab === 'documents'} data-tab="Documents">
       <SimpleSection title="Documents" empty="Aucun document trouve.">
         {lease.documents.map((document) => <div className="compact-item" key={document.id}><span>{document.document_type}</span><strong>{document.file_name}</strong></div>)}
       </SimpleSection>
 
+      </div>
+
+      <div className="ld2-panel" data-active={tab === 'history'} data-tab="Historique">
       <SimpleSection title="Historique occupation" empty="Aucun historique trouve.">
         {lease.history.map((row) => <div className="compact-item" key={row.id}><span>{row.tenant_name} - {shortDate(row.start_date)}</span><strong>{statusLabel(row.status)}</strong></div>)}
       </SimpleSection>
 
       <SimpleSection title="Factures / paiements / relances" empty="Les historiques financiers sont consultables depuis les fiches Factures et Situation locataire." />
+      </div>
 
       {previewOpen && (
         <Modal

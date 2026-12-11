@@ -1,4 +1,4 @@
-import { Download, Eye, FileDown, FilePlus, Pencil, Receipt, ScrollText, Trash2 } from 'lucide-react';
+import { Download, Eye, FileDown, FilePlus, LayoutGrid, Pencil, Receipt, Rows3, ScrollText, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, exportCsv, exportXlsxWorkbook, includesText, shortDate, statusLabel } from '../../../api';
@@ -74,6 +74,8 @@ export function LeasesPage() {
   const tenants = useApiList<Tenant>('/tenants');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(emptyFilters);
+  const [view, setView] = useState<'table' | 'cards'>(initialLeaseView);
+  const [sortKey, setSortKey] = useState<LeaseSortKey>('default');
   const [editing, setEditing] = useState<LeaseDetail | null>(null);
   const [success, setSuccess] = useState('');
   const [pageError, setPageError] = useState('');
@@ -84,7 +86,7 @@ export function LeasesPage() {
   const canTrashLease = can('leases.delete');
   const buildingOptions = useMemo(() => Array.from(new Set(data.map((lease) => lease.building_name).filter(Boolean))).sort(), [data]);
   const filtered = useMemo(
-    () => data
+    () => sortLeases(data
       .filter((lease) => includesText(lease, query))
       .filter((lease) => !filters.building || lease.building_name === filters.building)
       .filter((lease) => !filters.unit || String(lease.unit_number ?? '').toLowerCase().includes(filters.unit.toLowerCase()))
@@ -94,9 +96,19 @@ export function LeasesPage() {
       .filter((lease) => !filters.start || String(lease.start_date).slice(0, 10) >= filters.start)
       .filter((lease) => !filters.end || String(lease.end_date ?? lease.start_date).slice(0, 10) <= filters.end)
       .filter((lease) => !filters.contract || (filters.contract === 'PRESENT' ? Boolean(lease.contract_file_name) : !lease.contract_file_name))
-      .filter((lease) => !filters.expiring || leaseExpiringSoon(lease)),
-    [data, filters, query],
+      .filter((lease) => !filters.expiring || leaseExpiringSoon(lease)), sortKey),
+    [data, filters, query, sortKey],
   );
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    data.forEach((lease) => { counts[lease.status] = (counts[lease.status] ?? 0) + 1; });
+    return counts;
+  }, [data]);
+  const hasActiveFilters = Boolean(query || Object.values(filters).some(Boolean));
+  const changeView = (next: 'table' | 'cards') => {
+    setView(next);
+    try { window.localStorage.setItem('leases.view', next); } catch { /* stockage indisponible */ }
+  };
 
   const kpis = useMemo(() => ({
     total: filtered.length,
@@ -186,86 +198,140 @@ export function LeasesPage() {
     ]);
   }
 
+  const leaseStatusChips = [
+    { value: 'ACTIVE', label: 'Actifs' },
+    { value: 'DRAFT', label: 'Brouillons' },
+    { value: 'EXPIRED', label: 'Expirés' },
+    { value: 'TERMINATED', label: 'Résiliés' },
+  ];
+
+  const rowActions = (lease: Lease) => (
+    <>
+      <button className="icon-btn" title="Voir" onClick={() => navigate(`/leases/${lease.id}`)}><Eye size={16} /></button>
+      {can('documents.upload') && <button className="icon-btn" title="Modifier" onClick={() => void openEdit(lease.id)}><Pencil size={16} /></button>}
+      {can('documents.upload') && lease.status === 'ACTIVE' && <button className="icon-btn danger" title="Résilier" onClick={() => void terminate(lease.id)}><Trash2 size={16} /></button>}
+      {canTrashLease && (
+        <button
+          className="icon-btn danger"
+          title={actionLeaseId === lease.id ? 'Suppression en cours' : 'Supprimer'}
+          onClick={() => { setTrashTarget(lease); setTrashReason(''); setTrashError(''); }}
+          disabled={actionLeaseId === lease.id}
+        >
+          <Trash2 size={16} />
+        </button>
+      )}
+      {can('invoices.create') && <button className="icon-btn" title="Facturer" onClick={() => void invoice(lease.id)}><Receipt size={16} /></button>}
+      {lease.contract_file_name && <button className="icon-btn" title="Télécharger le contrat" onClick={() => downloadContract(lease)}><ScrollText size={16} /></button>}
+    </>
+  );
+
   return (
-    <section>
-      <PageHeader title="Baux & contrats" action={can('documents.upload') ? <button onClick={() => navigate('/leases/new')}><FilePlus size={16} />Creer bail</button> : undefined} />
+    <section className="ls2" data-view={view}>
+      <PageHeader title="Baux & contrats" action={can('documents.upload') ? <button onClick={() => navigate('/leases/new')}><FilePlus size={16} />Créer un bail</button> : undefined} />
       <SuccessMessage message={success} />
       {pageError ? <div className="error-banner">{pageError}</div> : null}
 
-      <div className="mini-stats">
-        <div className="mini-stat"><span>Total baux</span><strong>{kpis.total}</strong></div>
-        <div className="mini-stat"><span>Baux actifs</span><strong>{kpis.active}</strong></div>
-        <div className="mini-stat"><span>Baux expires</span><strong>{kpis.expired}</strong></div>
-        <div className="mini-stat"><span>Baux resilies</span><strong>{kpis.terminated}</strong></div>
-        <div className="mini-stat"><span>Total garanties</span><strong>{amount(kpis.totalGuarantees)} USD</strong></div>
-        <div className="mini-stat"><span>Total loyers actifs</span><strong>{amount(kpis.totalActiveRents)} USD</strong></div>
-        <div className="mini-stat"><span>Garanties payees</span><strong>{kpis.guaranteePaid}</strong></div>
-        <div className="mini-stat"><span>Garanties non payees</span><strong>{kpis.guaranteeUnpaid}</strong></div>
-        <div className="mini-stat"><span>Sans contrat scanne</span><strong>{kpis.missingContracts}</strong></div>
+      <div className="ls2-hero">
+        <div><span>Baux</span><strong>{kpis.total}</strong><small>{kpis.active} actif{kpis.active > 1 ? 's' : ''}</small></div>
+        <div><span>Loyers actifs</span><strong>{amount(kpis.totalActiveRents)}<em> USD</em></strong><small>par mois</small></div>
+        <div><span>Garanties</span><strong>{amount(kpis.totalGuarantees)}<em> USD</em></strong><small>{kpis.guaranteePaid} payée{kpis.guaranteePaid > 1 ? 's' : ''} · {kpis.guaranteeUnpaid} non payée{kpis.guaranteeUnpaid > 1 ? 's' : ''}</small></div>
+        <div><span>Échéances</span><strong>{kpis.expired + kpis.terminated}</strong><small>{kpis.expired} expiré{kpis.expired > 1 ? 's' : ''} · {kpis.terminated} résilié{kpis.terminated > 1 ? 's' : ''}</small></div>
+        <div className={kpis.missingContracts > 0 ? 'ls2-hero-alert' : ''}><span>Sans contrat scanné</span><strong>{kpis.missingContracts}</strong><small>à compléter</small></div>
       </div>
 
-      <div className="quick-form leases-filter-bar">
-        <input placeholder="Recherche" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <select value={filters.building} onChange={(event) => setFilters({ ...filters, building: event.target.value })}><option value="">Immeuble</option>{buildingOptions.map((building) => <option key={building} value={building}>{building}</option>)}</select>
-        <input placeholder="Unite" value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value })} />
-        <input placeholder="Locataire" value={filters.tenant} onChange={(event) => setFilters({ ...filters, tenant: event.target.value })} />
-        <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">Statut</option><option value="DRAFT">Brouillon</option><option value="ACTIVE">Actif</option><option value="TERMINATED">Resilie</option><option value="EXPIRED">Expire</option></select>
-        <select value={filters.guarantee} onChange={(event) => setFilters({ ...filters, guarantee: event.target.value })}><option value="">Garantie</option><option value="PAID">Payee</option><option value="PARTIAL">Partielle</option><option value="NOT_PAID">Non payee</option></select>
-        <input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, start: event.target.value })} />
-        <input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, end: event.target.value })} />
-        <select value={filters.contract} onChange={(event) => setFilters({ ...filters, contract: event.target.value })}><option value="">Contrat</option><option value="PRESENT">Present</option><option value="ABSENT">Absent</option></select>
-        <select value={filters.expiring} onChange={(event) => setFilters({ ...filters, expiring: event.target.value })}><option value="">Echeance</option><option value="SOON">Expire bientot</option></select>
-        <div className="filter-actions">
-          <button type="button" className="secondary" onClick={() => { setQuery(''); setFilters(emptyFilters); }}>Reinitialiser</button>
+      <div className="ls2-bar">
+        <div className="ls2-search">
+          <Search size={16} />
+          <input placeholder="Rechercher un bail, un locataire, une unité…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          {query && <button type="button" className="ls2-clear" title="Effacer la recherche" onClick={() => setQuery('')}><X size={14} /></button>}
+        </div>
+        <div className="ls2-bar-actions">
+          <div className="ls2-view-toggle" role="group" aria-label="Mode d'affichage">
+            <button type="button" className={view === 'table' ? 'is-active' : ''} onClick={() => changeView('table')}><Rows3 size={15} />Tableau</button>
+            <button type="button" className={view === 'cards' ? 'is-active' : ''} onClick={() => changeView('cards')}><LayoutGrid size={15} />Cartes</button>
+          </div>
           <button type="button" className="secondary" onClick={() => exportCsv('baux.csv', filtered.map(leaseExportRow))}><Download size={16} />CSV</button>
           <button type="button" className="secondary" onClick={exportExcel}><FileDown size={16} />Exporter</button>
         </div>
       </div>
 
-      <div className="table-wrap">
+      <div className="ls2-chips" role="group" aria-label="Filtrer par statut">
+        <button type="button" className={!filters.status ? 'is-active' : ''} onClick={() => setFilters({ ...filters, status: '' })}>Tous <b>{data.length}</b></button>
+        {leaseStatusChips.filter((chip) => (statusCounts[chip.value] ?? 0) > 0 || filters.status === chip.value).map((chip) => (
+          <button key={chip.value} type="button" className={`ls2-chip-${chip.value.toLowerCase()} ${filters.status === chip.value ? 'is-active' : ''}`} onClick={() => setFilters({ ...filters, status: filters.status === chip.value ? '' : chip.value })}>
+            <i />{chip.label} <b>{statusCounts[chip.value] ?? 0}</b>
+          </button>
+        ))}
+      </div>
+
+      <div className="ls2-filters">
+        <label><span>Immeuble</span><select value={filters.building} onChange={(event) => setFilters({ ...filters, building: event.target.value })}><option value="">Tous</option>{buildingOptions.map((building) => <option key={building} value={building}>{building}</option>)}</select></label>
+        <label><span>Unité</span><input placeholder="Ex. 4-01" value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value })} /></label>
+        <label><span>Locataire</span><input placeholder="Nom" value={filters.tenant} onChange={(event) => setFilters({ ...filters, tenant: event.target.value })} /></label>
+        <label><span>Statut</span><select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">Tous</option><option value="DRAFT">Brouillon</option><option value="ACTIVE">Actif</option><option value="TERMINATED">Résilié</option><option value="EXPIRED">Expiré</option></select></label>
+        <label><span>Garantie</span><select value={filters.guarantee} onChange={(event) => setFilters({ ...filters, guarantee: event.target.value })}><option value="">Toutes</option><option value="PAID">Payée</option><option value="PARTIAL">Partielle</option><option value="NOT_PAID">Non payée</option></select></label>
+        <label><span>Début à partir du</span><input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, start: event.target.value })} /></label>
+        <label><span>Fin jusqu'au</span><input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, end: event.target.value })} /></label>
+        <label><span>Contrat</span><select value={filters.contract} onChange={(event) => setFilters({ ...filters, contract: event.target.value })}><option value="">Tous</option><option value="PRESENT">Présent</option><option value="ABSENT">Absent</option></select></label>
+        <label><span>Échéance</span><select value={filters.expiring} onChange={(event) => setFilters({ ...filters, expiring: event.target.value })}><option value="">Toutes</option><option value="SOON">Expire bientôt</option></select></label>
+        <label><span>Trier par</span>
+          <select value={sortKey} onChange={(event) => setSortKey(event.target.value as LeaseSortKey)}>
+            <option value="default">Ordre par défaut</option>
+            <option value="end">Fin de bail proche</option>
+            <option value="rent">Loyer ↓</option>
+            <option value="tenant">Locataire A → Z</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="ls2-count">
+        <span><strong>{filtered.length}</strong> {filtered.length > 1 ? 'baux' : 'bail'}{filtered.length !== data.length ? ` sur ${data.length}` : ''}</span>
+        {hasActiveFilters && <button type="button" className="ls2-reset" onClick={() => { setQuery(''); setFilters(emptyFilters); }}><X size={13} />Réinitialiser les filtres</button>}
+      </div>
+
+      <div className="table-wrap ls2-table">
         <table>
           <thead>
-            <tr><th>Reference bail</th><th>Locataire</th><th>Immeuble</th><th>Unite</th><th>Debut</th><th>Fin</th><th>Duree</th><th className="right">Loyer</th><th>Devise</th><th className="right">Garantie</th><th className="right">Paye</th><th>Devise</th><th>Contrat</th><th>Statut</th><th>Actions</th></tr>
+            <tr><th>Bail</th><th>Locataire</th><th>Période</th><th className="right">Loyer (USD)</th><th className="right">Garantie payée / attendue</th><th>Contrat</th><th>Statut</th><th className="right">Actions</th></tr>
           </thead>
           <tbody>
             {filtered.map((lease) => (
-              <tr key={lease.id} className="clickable-row" onClick={() => navigate(`/leases/${lease.id}`)}>
-                <td>{leaseReference(lease)}</td>
+              <tr key={lease.id} className="clickable-row ls2-row" onClick={() => navigate(`/leases/${lease.id}`)}>
+                <td><div className="ls2-ref"><strong>{leaseReference(lease)}</strong><small>{lease.building_name} · {lease.unit_number}</small></div></td>
                 <td>{lease.tenant_name}</td>
-                <td>{lease.building_name}</td>
-                <td>{lease.unit_number}</td>
-                <td>{shortDate(lease.start_date)}</td>
-                <td>{lease.end_date ? shortDate(lease.end_date) : '-'}</td>
-                <td>{leaseDurationLabel(lease)}</td>
-                <td className="right">{amount(leaseRentAmount(lease))}</td>
-                <td>USD</td>
-                <td className="right">{amount(guaranteeAmount(lease))}</td>
-                <td className="right">{amount(guaranteePaid(lease))}</td>
-                <td>USD</td>
-                <td><span className={lease.contract_file_name ? 'badge active' : 'badge'}>{lease.contract_file_name ? 'Present' : 'Absent'}</span></td>
+                <td><div className="ls2-ref"><span>{shortDate(lease.start_date)} → {lease.end_date ? shortDate(lease.end_date) : 'durée indéterminée'}</span><small>{lease.end_date ? leaseDurationLabel(lease) : 'sans date de fin'}</small></div></td>
+                <td className="right"><strong>{amount(leaseRentAmount(lease))}</strong></td>
+                <td className="right"><span className={guaranteePaid(lease) < guaranteeAmount(lease) ? 'ls2-warn' : ''}>{amount(guaranteePaid(lease))}</span> <span className="ls2-muted">/ {amount(guaranteeAmount(lease))}</span></td>
+                <td><span className={lease.contract_file_name ? 'badge active' : 'badge unpaid'}>{lease.contract_file_name ? 'Présent' : 'Absent'}</span></td>
                 <td><StatusBadge value={leaseDeadlineStatus(lease)} /></td>
-                <td className="actions actions-compact" onClick={(event) => event.stopPropagation()}>
-                  <button className="icon-btn" title="Voir" onClick={() => navigate(`/leases/${lease.id}`)}><Eye size={16} /></button>
-                  {can('documents.upload') && <button className="icon-btn" title="Modifier" onClick={() => void openEdit(lease.id)}><Pencil size={16} /></button>}
-                  {can('documents.upload') && lease.status === 'ACTIVE' && <button className="icon-btn danger" title="Resilier" onClick={() => void terminate(lease.id)}><Trash2 size={16} /></button>}
-                  {canTrashLease && (
-                    <button
-                      className="icon-btn danger"
-                      title={actionLeaseId === lease.id ? 'Suppression en cours' : 'Supprimer'}
-                      onClick={() => { setTrashTarget(lease); setTrashReason(''); setTrashError(''); }}
-                      disabled={actionLeaseId === lease.id}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
-                  {can('invoices.create') && <button className="icon-btn" title="Facturer" onClick={() => void invoice(lease.id)}><Receipt size={16} /></button>}
-                  {lease.contract_file_name && <button className="icon-btn" title="Telecharger contrat" onClick={() => downloadContract(lease)}><ScrollText size={16} /></button>}
-                </td>
+                <td className="actions actions-compact ls2-actions" onClick={(event) => event.stopPropagation()}>{rowActions(lease)}</td>
               </tr>
             ))}
           </tbody>
         </table>
         {!filtered.length && <EmptyState />}
+      </div>
+
+      <div className="ls2-cards">
+        {filtered.map((lease) => (
+          <article key={lease.id} className="ls2-card" onClick={() => navigate(`/leases/${lease.id}`)}>
+            <header>
+              <div className="ls2-ref"><strong>{leaseReference(lease)}</strong><small>{lease.building_name} · {lease.unit_number}</small></div>
+              <StatusBadge value={leaseDeadlineStatus(lease)} />
+            </header>
+            <p className="ls2-card-tenant">{lease.tenant_name}</p>
+            <p className="ls2-card-period">{shortDate(lease.start_date)} → {lease.end_date ? `${shortDate(lease.end_date)} · ${leaseDurationLabel(lease)}` : 'durée indéterminée'}</p>
+            <div className="ls2-card-figures">
+              <div><span>Loyer</span><strong>{amount(leaseRentAmount(lease))} <em>USD</em></strong></div>
+              <div><span>Garantie</span><strong>{amount(guaranteePaid(lease))} <em>/ {amount(guaranteeAmount(lease))}</em></strong></div>
+            </div>
+            <footer>
+              <span className={lease.contract_file_name ? 'badge active' : 'badge unpaid'}>Contrat {lease.contract_file_name ? 'présent' : 'absent'}</span>
+              <span className="ls2-actions" onClick={(event) => event.stopPropagation()}>{rowActions(lease)}</span>
+            </footer>
+          </article>
+        ))}
+        {!filtered.length && <div className="ls2-cards-empty"><EmptyState /></div>}
       </div>
 
       {editing && (
@@ -528,6 +594,31 @@ function LeaseEditModal({
       </form>
     </Modal>
   );
+}
+
+type LeaseSortKey = 'default' | 'end' | 'rent' | 'tenant';
+
+function initialLeaseView(): 'table' | 'cards' {
+  try {
+    const saved = window.localStorage.getItem('leases.view');
+    if (saved === 'table' || saved === 'cards') return saved;
+  } catch { /* stockage indisponible */ }
+  return window.innerWidth < 760 ? 'cards' : 'table';
+}
+
+function sortLeases(list: Lease[], key: LeaseSortKey): Lease[] {
+  if (key === 'default') return list;
+  const copy = [...list];
+  if (key === 'rent') return copy.sort((a, b) => leaseRentAmount(b) - leaseRentAmount(a));
+  if (key === 'tenant') return copy.sort((a, b) => String(a.tenant_name ?? '').localeCompare(String(b.tenant_name ?? '')));
+  return copy.sort((a, b) => {
+    const da = a.end_date ? String(a.end_date).slice(0, 10) : '';
+    const db = b.end_date ? String(b.end_date).slice(0, 10) : '';
+    if (!da && !db) return 0;
+    if (!da) return 1;
+    if (!db) return -1;
+    return da.localeCompare(db);
+  });
 }
 
 function leaseReference(lease: Lease) {
