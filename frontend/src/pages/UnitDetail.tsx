@@ -1,4 +1,4 @@
-import { ArrowLeft, FileSpreadsheet, FileText, Printer } from 'lucide-react';
+import { ArrowLeft, Building2, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -65,6 +65,7 @@ export function UnitDetail() {
   const navigate = useNavigate();
   const [unit, setUnit] = useState<UnitDetailData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<TabKey>('overview');
 
   useEffect(() => {
     setLoading(true);
@@ -87,8 +88,19 @@ export function UnitDetail() {
     statut: lease.status,
   }));
 
+  const finance = unitProfitability(unit);
+  const monthlyTotal = displayUnitRentAmount(unit) + Number(unit.monthly_syndic_amount ?? 0);
+  const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
+    { key: 'overview', label: 'Aperçu' },
+    { key: 'leases', label: 'Baux et locataires', count: unit.leases.length },
+    { key: 'finance', label: 'Finances', count: unit.invoices.length },
+    { key: 'maintenance', label: 'Maintenance', count: unit.maintenance.length },
+    { key: 'documents', label: 'Documents et photos', count: unit.documents.length + unit.photos.length },
+    { key: 'timeline', label: 'Historique', count: unit.timeline.length },
+  ];
+
   return (
-    <section>
+    <section className="ud2">
       <PageHeader
         title="Fiche appartement"
         action={
@@ -102,145 +114,178 @@ export function UnitDetail() {
         }
       />
 
-      <div className="summary-band">
-        <SummaryItem label="Immeuble" value={unit.building_name} />
-        <SummaryItem label="Appartement" value={unit.number} />
-        <SummaryItem label="Type" value={unit.type} />
-        <SummaryItem label="Statut" value={<StatusBadge value={unit.status} />} />
-        <SummaryItem label="Loyer mensuel" value={`${amount(displayUnitRentAmount(unit))} USD`} />
-        <SummaryItem label="Syndic mensuel" value={`${amount(unit.monthly_syndic_amount)} USD`} />
-        <SummaryItem label="Total mensuel" value={`${amount(displayUnitRentAmount(unit) + Number(unit.monthly_syndic_amount ?? 0))} USD`} />
-        <SummaryItem label="Surface" value={unit.surface_area ? `${unit.surface_area} m2` : '-'} />
-        <SummaryItem label="Chambres" value={text(unit.bedrooms_count)} />
-        <SummaryItem label="SDB" value={text(unit.bathrooms_count)} />
-        <SummaryItem label="Fin bail" value={<LeaseEndBadge date={unit.active_lease_end_date} />} />
+      <div className="ud2-hero">
+        <div className="ud2-hero-title">
+          <span><Building2 size={14} />{unit.building_name}</span>
+          <h3>Appartement {unit.number}</h3>
+          <small>{unit.type} · Étage {text(unit.floor)}{unit.surface_area ? ` · ${unit.surface_area} m²` : ''}{unit.bedrooms_count != null ? ` · ${unit.bedrooms_count} ch.` : ''}{unit.bathrooms_count != null ? ` · ${unit.bathrooms_count} sdb` : ''}</small>
+          <div className="ud2-hero-status"><StatusBadge value={unit.status} />{unit.active_lease_end_date && <span>Fin du bail <LeaseEndBadge date={unit.active_lease_end_date} /></span>}</div>
+        </div>
+        <div className="ud2-hero-figures">
+          <div><span>Loyer mensuel</span><strong>{amount(displayUnitRentAmount(unit))}<em> USD</em></strong></div>
+          <div><span>Syndic mensuel</span><strong>{amount(unit.monthly_syndic_amount)}<em> USD</em></strong></div>
+          <div><span>Total mensuel</span><strong>{amount(monthlyTotal)}<em> USD</em></strong></div>
+          <div><span>Locataire actuel</span><strong className="ud2-hero-tenant">{unit.tenant_name || 'Non occupé'}</strong></div>
+        </div>
       </div>
 
-      <Section title="Informations appartement">
-        <div className="summary-band">
-          <SummaryItem label="Etage" value={text(unit.floor)} />
-          <SummaryItem label="Balcon" value={yesNo(unit.has_balcony)} />
-          <SummaryItem label="Parking" value={unit.has_parking ? `${unit.parking_spaces_count ?? 1} place(s)` : 'Non'} />
-          <SummaryItem label="Meuble" value={yesNo(unit.is_furnished)} />
-          <SummaryItem label="Climatisation" value={yesNo(unit.has_air_conditioning)} />
-          <SummaryItem label="Cuisine equipee" value={yesNo(unit.has_equipped_kitchen)} />
-          <SummaryItem label="Internet" value={yesNo(unit.has_internet)} />
-          <SummaryItem label="Compteur eau" value={meterLabel(unit.has_water_meter, unit.water_meter_number)} />
-          <SummaryItem label="Compteur electricite" value={meterLabel(unit.has_electricity_meter, unit.electricity_meter_number)} />
-        </div>
-        {(unit.description || unit.observations) && (
-          <div className="compact-list">
-            {unit.description && <div className="compact-item"><span>Description</span><strong>{unit.description}</strong></div>}
-            {unit.observations && <div className="compact-item"><span>Observations</span><strong>{unit.observations}</strong></div>}
-          </div>
-        )}
-      </Section>
+      <div className="ud2-tabs" role="tablist" aria-label="Rubriques de la fiche">
+        {tabs.map((item) => (
+          <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'is-active' : ''} onClick={() => setTab(item.key)}>
+            {item.label}{item.count !== undefined && item.count > 0 && <b>{item.count}</b>}
+          </button>
+        ))}
+      </div>
 
-      <Section title="Locataire actuel">
-        {unit.tenant_name ? (
+      <div className="ud2-panel" data-active={tab === 'overview'} data-tab="Aperçu">
+        <Section title="Informations appartement">
           <div className="summary-band">
-            <SummaryItem label="Nom" value={unit.tenant_name} />
-            <SummaryItem label="Telephone" value={unit.tenant_phone || '-'} />
-            <SummaryItem label="Email" value={unit.tenant_email || '-'} />
-            <SummaryItem label="Bail" value={unit.current_lease_id ? leaseReference({ id: unit.current_lease_id, lease_number: unit.current_lease_number }) : '-'} />
-            <SummaryItem label="Statut du bail" value={unit.current_lease_status ? <StatusBadge value={unit.current_lease_status} /> : '-'} />
-            <SummaryItem label="Debut du bail" value={dateText(unit.current_lease_start_date)} />
-            <SummaryItem label="Fin du bail" value={dateText(unit.current_lease_end_date)} />
-            <SummaryItem label="Situation" value={unit.situation || '-'} />
+            <SummaryItem label="Étage" value={text(unit.floor)} />
+            <SummaryItem label="Surface" value={unit.surface_area ? `${unit.surface_area} m²` : '-'} />
+            <SummaryItem label="Chambres" value={text(unit.bedrooms_count)} />
+            <SummaryItem label="Salles de bain" value={text(unit.bathrooms_count)} />
+            <SummaryItem label="Balcon" value={yesNo(unit.has_balcony)} />
+            <SummaryItem label="Parking" value={unit.has_parking ? `${unit.parking_spaces_count ?? 1} place(s)` : 'Non'} />
+            <SummaryItem label="Meublé" value={yesNo(unit.is_furnished)} />
+            <SummaryItem label="Climatisation" value={yesNo(unit.has_air_conditioning)} />
+            <SummaryItem label="Cuisine équipée" value={yesNo(unit.has_equipped_kitchen)} />
+            <SummaryItem label="Internet" value={yesNo(unit.has_internet)} />
+            <SummaryItem label="Compteur eau" value={meterLabel(unit.has_water_meter, unit.water_meter_number)} />
+            <SummaryItem label="Compteur électricité" value={meterLabel(unit.has_electricity_meter, unit.electricity_meter_number)} />
           </div>
-        ) : <EmptyState title="Appartement non occupe." />}
-      </Section>
+          {(unit.description || unit.observations) && (
+            <div className="compact-list">
+              {unit.description && <div className="compact-item"><span>Description</span><strong>{unit.description}</strong></div>}
+              {unit.observations && <div className="compact-item"><span>Observations</span><strong>{unit.observations}</strong></div>}
+            </div>
+          )}
+        </Section>
 
-      <Section title="Historique des baux">
-        <Table
-          headers={['Locataire', 'Debut', 'Fin', 'Loyer', 'Syndic', 'Total mensuel', 'Devise', 'Statut']}
-          rows={unit.leases.map((lease) => [lease.tenant_name, dateText(lease.start_date), dateText(lease.end_date), amount(leaseRentAmount(lease)), amount(lease.monthly_syndic_amount), amount(leaseRentAmount(lease) + Number(lease.monthly_syndic_amount ?? 0)), 'USD', <StatusBadge value={lease.status} />])}
-        />
-      </Section>
+        <Section title="Locataire actuel">
+          {unit.tenant_name ? (
+            <div className="summary-band">
+              <SummaryItem label="Nom" value={unit.tenant_name} />
+              <SummaryItem label="Téléphone" value={unit.tenant_phone || '-'} />
+              <SummaryItem label="Email" value={unit.tenant_email || '-'} />
+              <SummaryItem label="Bail" value={unit.current_lease_id ? leaseReference({ id: unit.current_lease_id, lease_number: unit.current_lease_number }) : '-'} />
+              <SummaryItem label="Statut du bail" value={unit.current_lease_status ? <StatusBadge value={unit.current_lease_status} /> : '-'} />
+              <SummaryItem label="Début du bail" value={dateText(unit.current_lease_start_date)} />
+              <SummaryItem label="Fin du bail" value={dateText(unit.current_lease_end_date)} />
+              <SummaryItem label="Situation" value={unit.situation || '-'} />
+            </div>
+          ) : <EmptyState title="Appartement non occupé." />}
+        </Section>
+      </div>
 
-      <Section title="Anciens locataires">
-        <Table
-          headers={['Locataire', 'Telephone', 'Email', 'Entree', 'Statut']}
-          rows={oldTenants.map((tenant) => [`${tenant.first_name} ${tenant.last_name}`, tenant.phone || '-', tenant.email || '-', dateText(tenant.move_in_date), <StatusBadge value={tenant.status} />])}
-          emptyLabel="Aucun ancien locataire."
-        />
-      </Section>
+      <div className="ud2-panel" data-active={tab === 'leases'} data-tab="Baux et locataires">
+        <Section title="Historique des baux">
+          <Table
+            headers={['Locataire', 'Début', 'Fin', 'Loyer', 'Syndic', 'Total mensuel', 'Devise', 'Statut']}
+            rows={unit.leases.map((lease) => [lease.tenant_name, dateText(lease.start_date), dateText(lease.end_date), amount(leaseRentAmount(lease)), amount(lease.monthly_syndic_amount), amount(leaseRentAmount(lease) + Number(lease.monthly_syndic_amount ?? 0)), 'USD', <StatusBadge value={lease.status} />])}
+          />
+        </Section>
 
-      <Section title="Historique des loyers">
-        <Table
-          headers={['Locataire', 'Debut', 'Fin', 'Loyer', 'Syndic', 'Total mensuel', 'Devise']}
-          rows={unit.rent_history.map((row) => [row.tenant_name, dateText(row.start_date), dateText(row.end_date), amount(leaseRentAmount(row)), amount(row.monthly_syndic_amount), amount(leaseRentAmount(row) + Number(row.monthly_syndic_amount ?? 0)), 'USD'])}
-          emptyLabel="Aucun historique de loyer."
-        />
-      </Section>
+        <Section title="Anciens locataires">
+          <Table
+            headers={['Locataire', 'Téléphone', 'Email', 'Entrée', 'Statut']}
+            rows={oldTenants.map((tenant) => [`${tenant.first_name} ${tenant.last_name}`, tenant.phone || '-', tenant.email || '-', dateText(tenant.move_in_date), <StatusBadge value={tenant.status} />])}
+            emptyLabel="Aucun ancien locataire."
+          />
+        </Section>
 
-      <Section title="Historique des paiements">
-        <Table
-          headers={['Facture', 'Locataire', 'Date', 'Montant', 'Devise', 'Mode', 'Recu']}
-          rows={unit.payments.map((payment) => [payment.invoice_number, payment.tenant_name, dateText(payment.payment_date), amount(payment.amount), 'USD', paymentMethodLabel(payment.payment_method), payment.receipt_number || '-'])}
-          emptyLabel="Aucun paiement."
-        />
-      </Section>
+        <Section title="Historique des loyers">
+          <Table
+            headers={['Locataire', 'Début', 'Fin', 'Loyer', 'Syndic', 'Total mensuel', 'Devise']}
+            rows={unit.rent_history.map((row) => [row.tenant_name, dateText(row.start_date), dateText(row.end_date), amount(leaseRentAmount(row)), amount(row.monthly_syndic_amount), amount(leaseRentAmount(row) + Number(row.monthly_syndic_amount ?? 0)), 'USD'])}
+            emptyLabel="Aucun historique de loyer."
+          />
+        </Section>
+      </div>
 
-      <Section title="Factures liees">
-        <Table
-          headers={['Facture', 'Locataire', 'Emission', 'Echeance', 'Loyer', 'Syndic', 'Total', 'Paye', 'Reste', 'Devise', 'Statut']}
-          rows={unit.invoices.map((invoice) => [
-            invoice.invoice_number,
-            invoice.tenant_name,
-            dateText(invoice.issue_date),
-            dateText(invoice.due_date),
-            amount(invoice.rent_amount),
-            amount(invoice.syndic_amount),
-            amount(invoice.total),
-            amount(invoice.paid_amount),
-            amount(invoice.remaining_amount),
-            'USD',
-            <StatusBadge value={invoiceDisplayStatus(invoice.status, invoice.due_date)} />,
-          ])}
-          emptyLabel="Aucune facture."
-        />
-      </Section>
+      <div className="ud2-panel" data-active={tab === 'finance'} data-tab="Finances">
+        <div className="mini-stats">
+          <div className="mini-stat"><span>Total facturé</span><strong>{amount(finance.totalInvoiced)} USD</strong></div>
+          <div className="mini-stat"><span>Total encaissé</span><strong>{amount(finance.totalCollected)} USD</strong></div>
+          <div className="mini-stat"><span>Impayés</span><strong>{amount(finance.totalUnpaid)} USD</strong></div>
+          <div className="mini-stat"><span>Factures en retard</span><strong>{finance.overdueInvoices}</strong></div>
+        </div>
 
-      <Section title="Historique maintenance">
-        <Table
-          headers={['Reference', 'Titre', 'Priorite', 'Date', 'Resolution', 'Statut']}
-          rows={unit.maintenance.map((item) => [item.request_number || `#${item.id}`, item.title || '-', item.priority || '-', dateText(item.reported_at), dateText(item.resolved_at), <StatusBadge value={item.status} />])}
-          emptyLabel="Aucune intervention maintenance."
-        />
-      </Section>
+        <Section title="Factures liées">
+          <Table
+            headers={['Facture', 'Locataire', 'Émission', 'Échéance', 'Loyer', 'Syndic', 'Total', 'Payé', 'Reste', 'Devise', 'Statut']}
+            rows={unit.invoices.map((invoice) => [
+              invoice.invoice_number,
+              invoice.tenant_name,
+              dateText(invoice.issue_date),
+              dateText(invoice.due_date),
+              amount(invoice.rent_amount),
+              amount(invoice.syndic_amount),
+              amount(invoice.total),
+              amount(invoice.paid_amount),
+              amount(invoice.remaining_amount),
+              'USD',
+              <StatusBadge value={invoiceDisplayStatus(invoice.status, invoice.due_date)} />,
+            ])}
+            emptyLabel="Aucune facture."
+          />
+        </Section>
 
-      <Section title="Documents">
-        <Table
-          headers={['Document', 'Type', 'Date']}
-          rows={unit.documents.map((document) => [document.name, document.type || '-', dateText(document.created_at)])}
-          emptyLabel="Aucun document lie."
-        />
-      </Section>
+        <Section title="Historique des paiements">
+          <Table
+            headers={['Facture', 'Locataire', 'Date', 'Montant', 'Devise', 'Mode', 'Reçu']}
+            rows={unit.payments.map((payment) => [payment.invoice_number, payment.tenant_name, dateText(payment.payment_date), amount(payment.amount), 'USD', paymentMethodLabel(payment.payment_method), payment.receipt_number || '-'])}
+            emptyLabel="Aucun paiement."
+          />
+        </Section>
+      </div>
 
-      <Section title="Photos (prevu)">
-        <Table
-          headers={['Photo', 'Date']}
-          rows={unit.photos.map((photo) => [photo.name, dateText(photo.created_at)])}
-          emptyLabel="Aucune photo pour le moment."
-        />
-      </Section>
+      <div className="ud2-panel" data-active={tab === 'maintenance'} data-tab="Maintenance">
+        <Section title="Historique maintenance">
+          <Table
+            headers={['Référence', 'Titre', 'Priorité', 'Date', 'Résolution', 'Statut']}
+            rows={unit.maintenance.map((item) => [item.request_number || `#${item.id}`, item.title || '-', item.priority || '-', dateText(item.reported_at), dateText(item.resolved_at), <StatusBadge value={item.status} />])}
+            emptyLabel="Aucune intervention maintenance."
+          />
+        </Section>
+      </div>
 
-      <Section title="Timeline">
-        {unit.timeline.length ? (
-          <div className="timeline-list">
-            {unit.timeline.map((event, index) => (
-              <div className="timeline-item" key={`${event.date}-${index}`}>
-                <span>{dateText(event.date)}</span>
-                <strong>{event.title}</strong>
-              </div>
-            ))}
-          </div>
-        ) : <EmptyState title="Aucun evenement." />}
-      </Section>
+      <div className="ud2-panel" data-active={tab === 'documents'} data-tab="Documents et photos">
+        <Section title="Documents">
+          <Table
+            headers={['Document', 'Type', 'Date']}
+            rows={unit.documents.map((document) => [document.name, document.type || '-', dateText(document.created_at)])}
+            emptyLabel="Aucun document lié."
+          />
+        </Section>
+
+        <Section title="Photos (prévu)">
+          <Table
+            headers={['Photo', 'Date']}
+            rows={unit.photos.map((photo) => [photo.name, dateText(photo.created_at)])}
+            emptyLabel="Aucune photo pour le moment."
+          />
+        </Section>
+      </div>
+
+      <div className="ud2-panel" data-active={tab === 'timeline'} data-tab="Historique">
+        <Section title="Chronologie">
+          {unit.timeline.length ? (
+            <div className="timeline-list">
+              {unit.timeline.map((event, index) => (
+                <div className="timeline-item" key={`${event.date}-${index}`}>
+                  <span>{dateText(event.date)}</span>
+                  <strong>{event.title}</strong>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState title="Aucun événement." />}
+        </Section>
+      </div>
     </section>
   );
 }
+
+type TabKey = 'overview' | 'leases' | 'finance' | 'maintenance' | 'documents' | 'timeline';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <div className="report-section"><h4>{title}</h4>{children}</div>;

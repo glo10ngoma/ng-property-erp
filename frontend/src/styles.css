@@ -1626,3 +1626,55 @@ td.negative { color: #a4343a; }
   .apt2-hero span, .apt2-hero strong, .apt2-hero small, .apt2-hero strong em { color: #000; }
   .apt2-table { max-height: none; overflow: visible; }
 }
+
+/* Fiche appartement : refonte UI/UX en onglets (scopé à .ud2) */
+.ud2 { display: grid; gap: 12px; align-content: start; }
+.ud2 > * { min-width: 0; }
+.ud2 .page-header { margin-bottom: 0; }
+
+.ud2-hero { display: flex; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap; align-items: center; background: linear-gradient(135deg, #203845 0%, #2a4a5b 100%); border-radius: 12px; padding: 20px 24px; color: #fff; }
+.ud2-hero-title { display: grid; gap: 4px; min-width: 0; }
+.ud2-hero-title > span { display: inline-flex; align-items: center; gap: 6px; color: #b5cad4; font-size: 13px; font-weight: 600; }
+.ud2-hero-title h3 { margin: 0; font-size: 28px; line-height: 1.15; color: #fff; }
+.ud2-hero-title small { color: #b5cad4; font-size: 13px; }
+.ud2-hero-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; color: #dbe7ed; font-size: 12px; }
+.ud2-hero-status > span { display: inline-flex; align-items: center; gap: 6px; }
+.ud2-hero-figures { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 0; }
+.ud2-hero-figures > div { display: grid; gap: 3px; padding: 0 22px; border-left: 1px solid rgba(255,255,255,.14); min-width: 0; }
+.ud2-hero-figures > div:first-child { border-left: 0; }
+.ud2-hero-figures > div:last-child { padding-right: 0; }
+.ud2-hero-figures span { color: #b5cad4; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.ud2-hero-figures strong { color: #fff; font-size: 24px; line-height: 1.1; }
+.ud2-hero-figures strong em { font-style: normal; font-size: 12px; font-weight: 600; color: #b5cad4; }
+.ud2-hero-figures strong.ud2-hero-tenant { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+
+.ud2-tabs { display: flex; gap: 4px; border-bottom: 1px solid #dde5ea; overflow-x: auto; scrollbar-width: thin; }
+.ud2-tabs button { background: transparent; color: #5a6d78; border: 0; border-bottom: 3px solid transparent; border-radius: 0; min-height: 40px; padding: 0 14px; gap: 7px; font-weight: 600; font-size: 14px; white-space: nowrap; flex: 0 0 auto; }
+.ud2-tabs button:hover { color: #203845; background: #f3f7f9; }
+.ud2-tabs button.is-active { color: #203845; border-bottom-color: #2a4a5b; }
+.ud2-tabs button b { background: #eef2f5; color: #425466; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.ud2-tabs button.is-active b { background: #dbe7ed; color: #203845; }
+
+.ud2-panel { display: none; gap: 12px; align-content: start; }
+.ud2-panel[data-active="true"] { display: grid; }
+.ud2-panel > * { min-width: 0; }
+.ud2 .report-section { margin: 0; }
+
+@media (max-width: 1100px) {
+  .ud2-hero-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; width: 100%; }
+  .ud2-hero-figures > div:nth-child(odd) { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 760px) {
+  .ud2-hero { padding: 16px; }
+  .ud2-hero-title h3 { font-size: 22px; }
+  .ud2-hero-figures strong { font-size: 20px; }
+  .ud2-hero-figures > div { padding: 0 12px; }
+}
+
+@media print {
+  .ud2-tabs { display: none !important; }
+  .ud2-panel { display: grid !important; }
+  .ud2-panel::before { content: attr(data-tab); font-weight: 800; font-size: 14px; border-bottom: 1px solid #999; padding-bottom: 2px; margin-top: 8px; }
+  .ud2-hero { background: #fff; border: 1px solid #ccc; color: #000; }
+  .ud2-hero-title h3, .ud2-hero-title > span, .ud2-hero-title small, .ud2-hero-figures span, .ud2-hero-figures strong, .ud2-hero-figures strong em, .ud2-hero-status { color: #000; }
+}
