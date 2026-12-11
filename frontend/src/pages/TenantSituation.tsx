@@ -1,4 +1,4 @@
-import { ArrowLeft, CreditCard, Download, Eye, FilePlus, FileSpreadsheet, FileText, Printer, RefreshCw, Send } from 'lucide-react';
+import { ArrowLeft, CreditCard, Download, Eye, FilePlus, FileSpreadsheet, FileText, Mail, Phone, Printer, RefreshCw, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, exportCsv, exportXlsxWorkbook, money, paymentMethodLabel, shortDate } from '../api';
@@ -60,14 +60,14 @@ const months = [
 ];
 
 const sections: Array<{ key: SectionKey; label: string }> = [
-  { key: 'summary', label: 'Synthese locataire' },
-  { key: 'leases', label: 'Biens loues' },
-  { key: 'guarantees', label: 'Garanties locatives' },
+  { key: 'summary', label: 'Synthèse' },
+  { key: 'leases', label: 'Biens loués' },
+  { key: 'guarantees', label: 'Garanties' },
   { key: 'invoices', label: 'Factures' },
   { key: 'payments', label: 'Paiements' },
-  { key: 'documents', label: 'Documents / contrats' },
-  { key: 'profitability', label: 'Rentabilite' },
-  { key: 'timeline', label: 'Timeline' },
+  { key: 'documents', label: 'Documents et contrats' },
+  { key: 'profitability', label: 'Rentabilité' },
+  { key: 'timeline', label: 'Historique' },
 ];
 
 export function TenantSituation() {
@@ -184,8 +184,21 @@ export function TenantSituation() {
     void sendReminder(report.overdue[0], 'EMAIL');
   }
 
+  const sectionCounts: Partial<Record<SectionKey, number>> = report
+    ? {
+        leases: activeLeases.length,
+        guarantees: report.guarantees.length,
+        invoices: report.invoices.length,
+        payments: report.payments.length,
+        documents: report.documents.length,
+        timeline: tenantTimeline(report).length,
+      }
+    : {};
+  const tenantRow = report?.tenant;
+  const isCompanyTenant = tenantRow?.tenant_type === 'COMPANY';
+
   return (
-    <section>
+    <section className="ts2">
       <PageHeader
         title="Situation locataire"
         action={
@@ -220,7 +233,7 @@ export function TenantSituation() {
             )}
             <button className="secondary" onClick={() => navigate(`/statements/tenant/${id}`)}>
               <FileText size={16} />
-              Releve de compte
+              Relevé de compte
             </button>
             <button className="secondary" onClick={() => report && exportTenantSituationWorkbook(report)}>
               <FileSpreadsheet size={16} />
@@ -235,64 +248,85 @@ export function TenantSituation() {
       />
       {success && <div className="success-message">{success}</div>}
 
-      {report && (
-        <div className="mini-stats tenant-situation-kpis">
-          <div className="mini-stat"><span>Total baux</span><strong>{totalLeaseCount}</strong></div>
-          <div className="mini-stat"><span>Baux actifs</span><strong>{activeLeaseCount}</strong></div>
-          <div className="mini-stat"><span>Unites louees</span><strong>{activeUnitCount}</strong></div>
-          <div className="mini-stat"><span>Total loyers actifs</span><strong>{money(totalActiveRentAmount)}</strong></div>
-          <div className="mini-stat"><span>Total garanties actives</span><strong>{money(totalActiveGuaranteeAmount)}</strong></div>
-          <div className="mini-stat"><span>Factures payees</span><strong>{report.paid.length}</strong></div>
-          <div className="mini-stat"><span>Factures en retard</span><strong>{report.overdue.length}</strong></div>
-          <div className="mini-stat"><span>Total paye</span><strong>{money(report.total_paid)}</strong></div>
-          <div className="mini-stat"><span>Solde impaye</span><strong>{money(report.remaining)}</strong></div>
+      {report && tenantRow && (
+        <div className="ts2-hero">
+          <div className="ts2-hero-id">
+            <div className="ts2-avatar" aria-hidden="true">{initialsOf(tenantLabel)}</div>
+            <div className="ts2-hero-id-main">
+              <span>{isCompanyTenant ? 'Société' : 'Personne physique'}</span>
+              <h3>{tenantLabel}</h3>
+              <div className="ts2-contacts">
+                {tenantRow.phone ? <span><Phone size={13} />{text(tenantRow.phone)}</span> : null}
+                {tenantRow.email ? <span><Mail size={13} />{text(tenantRow.email)}</span> : null}
+                <StatusBadge value={text(tenantRow.status, 'ACTIVE')} />
+              </div>
+              <small>{totalLeaseCount} bail{totalLeaseCount > 1 ? 'x' : ''} · {activeLeaseCount} actif{activeLeaseCount > 1 ? 's' : ''} · {activeUnitCount} unité{activeUnitCount > 1 ? 's' : ''} louée{activeUnitCount > 1 ? 's' : ''} · {report.paid.length} facture{report.paid.length > 1 ? 's' : ''} payée{report.paid.length > 1 ? 's' : ''}</small>
+            </div>
+          </div>
+          <div className="ts2-hero-figures">
+            <div className={Number(report.remaining) > 0 ? 'is-bad' : ''}><span>Solde impayé</span><strong>{money(report.remaining)}</strong></div>
+            <div><span>Total payé</span><strong>{money(report.total_paid)}</strong></div>
+            <div><span>Loyers actifs</span><strong>{money(totalActiveRentAmount)}</strong></div>
+            <div><span>Garanties actives</span><strong>{money(totalActiveGuaranteeAmount)}</strong></div>
+            <div className={report.overdue.length > 0 ? 'is-bad' : ''}><span>Factures en retard</span><strong>{report.overdue.length}</strong></div>
+          </div>
         </div>
       )}
 
-      <div className="quick-form tenant-situation-filters">
-        <select value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })}>
-          <option value="">Mois</option>
-          {months.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <input type="number" min="2000" max="2100" value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value })} placeholder="Annee" />
-        <input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, month: '', start: event.target.value })} />
-        <input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, month: '', end: event.target.value })} />
-        <select value={filters.invoiceStatus} onChange={(event) => setFilters({ ...filters, invoiceStatus: event.target.value })}>
-          <option value="">Statut facture</option>
-          <option value="PAID">Payee</option>
-          <option value="PARTIAL">Paiement partiel</option>
-          <option value="UNPAID">Non payee</option>
-          <option value="OVERDUE">En retard</option>
-        </select>
-        <select value={filters.buildingId} onChange={(event) => setFilters({ ...filters, buildingId: event.target.value })}>
-          <option value="">Tous les immeubles</option>
-          {buildings.map((building) => (
-            <option key={building.value} value={building.value}>
-              {building.label}
-            </option>
-          ))}
-        </select>
-        <select value={filters.unitId} onChange={(event) => setFilters({ ...filters, unitId: event.target.value })}>
-          <option value="">Toutes les unites</option>
-          {units.map((unit) => (
-            <option key={unit.value} value={unit.value}>
-              {unit.label}
-            </option>
-          ))}
-        </select>
-        <select value={filters.leaseId} onChange={(event) => setFilters({ ...filters, leaseId: event.target.value })}>
-          <option value="">Tous les baux</option>
-          {leases.map((lease) => (
-            <option key={String(lease.id)} value={String(lease.id)}>
-              {leaseReference(lease)} - {text(lease.status)}
-            </option>
-          ))}
-        </select>
-        <div className="filter-actions tenant-filter-actions">
+      <div className="ts2-filters tenant-situation-filters">
+        <label><span>Mois</span>
+          <select value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })}>
+            <option value="">Tous</option>
+            {months.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label><span>Année</span><input type="number" min="2000" max="2100" value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value })} placeholder="2026" /></label>
+        <label><span>Du</span><input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, month: '', start: event.target.value })} /></label>
+        <label><span>Au</span><input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, month: '', end: event.target.value })} /></label>
+        <label><span>Statut facture</span>
+          <select value={filters.invoiceStatus} onChange={(event) => setFilters({ ...filters, invoiceStatus: event.target.value })}>
+            <option value="">Tous</option>
+            <option value="PAID">Payée</option>
+            <option value="PARTIAL">Paiement partiel</option>
+            <option value="UNPAID">Non payée</option>
+            <option value="OVERDUE">En retard</option>
+          </select>
+        </label>
+        <label><span>Immeuble</span>
+          <select value={filters.buildingId} onChange={(event) => setFilters({ ...filters, buildingId: event.target.value })}>
+            <option value="">Tous</option>
+            {buildings.map((building) => (
+              <option key={building.value} value={building.value}>
+                {building.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label><span>Unité</span>
+          <select value={filters.unitId} onChange={(event) => setFilters({ ...filters, unitId: event.target.value })}>
+            <option value="">Toutes</option>
+            {units.map((unit) => (
+              <option key={unit.value} value={unit.value}>
+                {unit.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label><span>Bail</span>
+          <select value={filters.leaseId} onChange={(event) => setFilters({ ...filters, leaseId: event.target.value })}>
+            <option value="">Tous</option>
+            {leases.map((lease) => (
+              <option key={String(lease.id)} value={String(lease.id)}>
+                {leaseReference(lease)} - {text(lease.status)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="ts2-filter-actions">
           <button type="button" onClick={loadReport}>
             <RefreshCw size={16} />
             Actualiser
@@ -320,63 +354,63 @@ export function TenantSituation() {
               : error
                 ? error
                 : hasLoadedOnce
-                  ? 'Aucune donnee.'
+                  ? 'Aucune donnée.'
                   : 'Chargement...'
           }
         />
       )}
       {report && (
         <>
-          <div className="tenant-situation-nav tenant-situation-tabs" role="tablist" aria-label="Rubriques situation locataire">
+          <div className="ts2-tabs" role="tablist" aria-label="Rubriques situation locataire">
             {sections.map((section) => (
               <button
                 key={section.key}
                 type="button"
-                className={activeSection === section.key ? 'tenant-situation-tab active' : 'tenant-situation-tab'}
+                role="tab"
+                aria-selected={activeSection === section.key}
+                className={activeSection === section.key ? 'is-active' : ''}
                 onClick={() => setActiveSection(section.key)}
               >
                 {section.label}
+                {(sectionCounts[section.key] ?? 0) > 0 && <b>{sectionCounts[section.key]}</b>}
               </button>
             ))}
           </div>
 
           {activeSection === 'summary' && (
-            <>
+            <div className="ts2-panel">
               {synthesis && (
-                <div className="detail-section report-section tenant-synthesis">
-                  <h4>Synthese locataire</h4>
-                  <div className="summary-band">
-                    <SummaryCard label="Dernier paiement" value={synthesis.lastPayment} />
-                    <SummaryCard label="Derniere relance" value={synthesis.lastReminder} />
-                    <SummaryCard label="Prochaine echeance" value={synthesis.nextDueDate} />
-                    <SummaryCard label="Factures en retard" value={synthesis.overdueCount} />
-                    <SummaryCard label="Solde total" value={money(report.remaining)} />
-                    <SummaryCard label="Niveau de risque" value={synthesis.risk} />
-                  </div>
+                <div className="ts2-kpis">
+                  <div className="ts2-kpi"><span>Dernier paiement</span><strong>{synthesis.lastPayment}</strong></div>
+                  <div className="ts2-kpi"><span>Dernière relance</span><strong>{synthesis.lastReminder}</strong></div>
+                  <div className="ts2-kpi"><span>Prochaine échéance</span><strong>{synthesis.nextDueDate}</strong></div>
+                  <div className={`ts2-kpi ${synthesis.overdueCount > 0 ? 'is-bad' : ''}`}><span>Factures en retard</span><strong>{synthesis.overdueCount}</strong></div>
+                  <div className={`ts2-kpi ${Number(report.remaining) > 0 ? 'is-bad' : 'is-good'}`}><span>Solde total</span><strong>{money(report.remaining)}</strong></div>
+                  <div className={`ts2-kpi ts2-risk-${synthesis.risk === 'Eleve' ? 'high' : synthesis.risk === 'Moyen' ? 'mid' : 'low'}`}><span>Niveau de risque</span><strong>{synthesis.risk === 'Eleve' ? 'Élevé' : synthesis.risk}</strong></div>
                 </div>
               )}
               <TenantIdentitySection report={report} />
-            </>
+            </div>
           )}
 
-          {activeSection === 'leases' && <LeaseTable rows={activeLeases} />}
-          {activeSection === 'guarantees' && <GuaranteeTable rows={report.guarantees} />}
+          {activeSection === 'leases' && <div className="ts2-panel"><LeaseTable rows={activeLeases} /></div>}
+          {activeSection === 'guarantees' && <div className="ts2-panel"><GuaranteeTable rows={report.guarantees} /></div>}
           {activeSection === 'invoices' && (
-            <>
-              <div className="tenant-situation-subnav" role="tablist" aria-label="Categories de factures">
+            <div className="ts2-panel">
+              <div className="ts2-chips" role="tablist" aria-label="Catégories de factures">
                 {[
-                  ['PAID', 'Factures payees'],
-                  ['PARTIAL', 'Factures partiellement payees'],
-                  ['UNPAID', 'Factures non payees'],
-                  ['OVERDUE', 'Factures en retard'],
+                  ['PAID', 'Payées'],
+                  ['PARTIAL', 'Partiellement payées'],
+                  ['UNPAID', 'Non payées'],
+                  ['OVERDUE', 'En retard'],
                 ].map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
-                    className={invoiceCategory === key ? 'tenant-situation-subtab active' : 'tenant-situation-subtab'}
+                    className={`ts2-chip-${key.toLowerCase()} ${invoiceCategory === key ? 'is-active' : ''}`}
                     onClick={() => setInvoiceCategory(key as InvoiceCategoryKey)}
                   >
-                    {label}
+                    <i />{label} <b>{invoiceCategories[key as InvoiceCategoryKey].length}</b>
                   </button>
                 ))}
               </div>
@@ -394,22 +428,28 @@ export function TenantSituation() {
                 navigate={navigate}
                 onRemind={invoiceCategory === 'OVERDUE' && can('communication.send') ? sendReminder : undefined}
               />
-            </>
+            </div>
           )}
-          {activeSection === 'payments' && <PaymentTable rows={report.payments} />}
-          {activeSection === 'documents' && <DocumentTable rows={report.documents} navigate={navigate} />}
+          {activeSection === 'payments' && <div className="ts2-panel"><PaymentTable rows={report.payments} /></div>}
+          {activeSection === 'documents' && <div className="ts2-panel"><DocumentTable rows={report.documents} navigate={navigate} /></div>}
           {activeSection === 'profitability' && (
-            <ProfitabilityTable
-              report={report}
-              totalActiveRentAmount={totalActiveRentAmount}
-              totalActiveSyndicAmount={activeLeases.reduce((sum, lease) => sum + Number(lease.monthly_syndic_amount ?? 0), 0)}
-            />
+            <div className="ts2-panel">
+              <ProfitabilityTable
+                report={report}
+                totalActiveRentAmount={totalActiveRentAmount}
+                totalActiveSyndicAmount={activeLeases.reduce((sum, lease) => sum + Number(lease.monthly_syndic_amount ?? 0), 0)}
+              />
+            </div>
           )}
-          {activeSection === 'timeline' && <TimelineTable report={report} />}
+          {activeSection === 'timeline' && <div className="ts2-panel"><TimelineTable report={report} /></div>}
         </>
       )}
     </section>
   );
+}
+
+function initialsOf(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
 }
 
 function TenantIdentitySection({ report }: { report: TenantReportData }) {
@@ -417,49 +457,41 @@ function TenantIdentitySection({ report }: { report: TenantReportData }) {
   const rows: Array<{ label: string; value: string }> =
     tenant.tenant_type === 'COMPANY'
       ? [
-          { label: 'Type locataire', value: 'Societe' },
-          { label: 'Societe', value: text(tenant.company_name) },
-          { label: 'Representant', value: formattedRepresentative(tenant) },
-          { label: 'Telephone', value: text(tenant.phone) },
+          { label: 'Société', value: text(tenant.company_name) },
+          { label: 'Représentant', value: formattedRepresentative(tenant) },
+          { label: 'Téléphone', value: text(tenant.phone) },
           { label: 'Email', value: text(tenant.email) },
           { label: 'RCCM', value: text(tenant.rccm) },
-          { label: 'Numero fiscal', value: text(tenant.tax_number) },
+          { label: 'Numéro fiscal', value: text(tenant.tax_number) },
           { label: 'Adresse', value: text(tenant.address) },
-          { label: 'Statut', value: text(tenant.status) },
-          { label: 'Periode', value: `${shortDate(report.period.start)} - ${shortDate(report.period.end)}` },
+          { label: 'Période du rapport', value: `${shortDate(report.period.start)} - ${shortDate(report.period.end)}` },
         ]
       : [
-          { label: 'Type locataire', value: 'Physique' },
           { label: 'Locataire', value: tenantDisplayName(tenant) },
-          { label: 'Telephone', value: text(tenant.phone) },
+          { label: 'Téléphone', value: text(tenant.phone) },
           { label: 'Email', value: text(tenant.email) },
           { label: 'Profession', value: text(tenant.profession) },
-          { label: 'Nationalite', value: text(tenant.nationality) },
+          { label: 'Nationalité', value: text(tenant.nationality) },
           { label: 'Adresse', value: text(tenant.address) },
-          { label: 'Statut', value: text(tenant.status) },
-          { label: 'Periode', value: `${shortDate(report.period.start)} - ${shortDate(report.period.end)}` },
+          { label: 'Période du rapport', value: `${shortDate(report.period.start)} - ${shortDate(report.period.end)}` },
         ];
   return (
-    <div className="detail-section report-section">
-      <h4>Informations generales</h4>
-      <div className="tenant-summary-grid">
+    <div className="ts2-card">
+      <h4>Informations générales</h4>
+      <dl className="ts2-dl">
         {rows.map((row) => (
-          <div key={row.label} className="tenant-summary-field">
-            <span className="tenant-summary-label">{row.label}</span>
-            <span className="tenant-summary-value">{row.value}</span>
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }
 
-function SummaryCard({ label, value, wide }: { label: string; value: unknown; wide?: boolean }) {
-  return <div className={wide ? 'summary-item summary-item-wide' : 'summary-item'}><span>{label}</span><strong>{String(value ?? '-')}</strong></div>;
-}
-
 function CompactEmpty({ message }: { message: string }) {
-  return <div className="compact-empty">{message}</div>;
+  return <p className="ts2-empty">{message}</p>;
 }
 
 function ReminderActions({ row, onRemind }: { row: ReportRow; onRemind: (row: ReportRow, channel: 'EMAIL' | 'SMS' | 'WHATSAPP') => void }) {
@@ -474,29 +506,26 @@ function ReminderActions({ row, onRemind }: { row: ReportRow; onRemind: (row: Re
 
 function LeaseTable({ rows }: { rows: ReportRow[] }) {
   return (
-    <div className="detail-section report-section">
-      <h4>Biens loues</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Immeuble</th><th>Unite</th><th>Reference bail</th><th>Debut</th><th>Fin</th><th>Statut</th><th className="right">Loyer</th><th className="right">Syndic</th><th className="right">Total mensuel</th></tr></thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td>{text(row.building_name)}</td>
-                <td>{text(row.unit_number)}</td>
-                <td>{leaseReference(row)}</td>
-                <td>{date(row.start_date)}</td>
-                <td>{date(row.end_date)}</td>
-                <td><StatusBadge value={text(row.status)} /></td>
-                <td className="right">{amount(leaseRentAmount(row))}</td>
-                <td className="right">{amount(row.monthly_syndic_amount)}</td>
-                <td className="right">{amount(leaseRentAmount(row) + Number(row.monthly_syndic_amount ?? 0))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && <CompactEmpty message="Aucun bien loue actif." />}
-      </div>
+    <div className="ts2-card">
+      <h4>Biens loués</h4>
+      {rows.length ? (
+        <div className="ts2-stack">
+          {rows.map((row, index) => (
+            <div className="ts2-row-card" key={index}>
+              <div className="ts2-row-main">
+                <strong>{text(row.building_name)} · {text(row.unit_number)}</strong>
+                <small>{leaseReference(row)} · du {date(row.start_date)} au {row.end_date ? date(row.end_date) : 'en cours'}</small>
+              </div>
+              <div className="ts2-figures">
+                <div><span>Loyer</span><strong>{amount(leaseRentAmount(row))}</strong></div>
+                <div><span>Syndic</span><strong>{amount(row.monthly_syndic_amount)}</strong></div>
+                <div><span>Total mensuel</span><strong>{amount(leaseRentAmount(row) + Number(row.monthly_syndic_amount ?? 0))} <em>USD</em></strong></div>
+              </div>
+              <StatusBadge value={text(row.status)} />
+            </div>
+          ))}
+        </div>
+      ) : <CompactEmpty message="Aucun bien loué actif." />}
     </div>
   );
 }
@@ -517,28 +546,32 @@ function isCurrentActiveLease(lease: ReportRow) {
 
 function GuaranteeTable({ rows }: { rows: ReportRow[] }) {
   return (
-    <div className="detail-section report-section">
+    <div className="ts2-card">
       <h4>Garanties locatives</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Reference bail</th><th>Bien</th><th className="right">Mois</th><th className="right">Garantie attendue</th><th className="right">Garantie payee</th><th className="right">Reste</th><th>Statut</th><th>Date paiement</th></tr></thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td>{formatLeaseReference(row.lease_number, row.lease_id)}</td>
-                <td>{`${text(row.building_name)} - ${text(row.unit_number)}`}</td>
-                <td className="right">{Number(row.guarantee_months ?? 0)}</td>
-                <td className="right">{amount(row.amount)}</td>
-                <td className="right">{amount(row.paid_amount)}</td>
-                <td className="right">{amount(row.remaining_amount)}</td>
-                <td><StatusBadge value={text(row.status)} /></td>
-                <td>{date(row.payment_date)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && <CompactEmpty message="Aucune garantie enregistree." />}
-      </div>
+      {rows.length ? (
+        <div className="ts2-stack">
+          {rows.map((row, index) => {
+            const expected = Number(row.amount ?? 0);
+            const paid = Number(row.paid_amount ?? 0);
+            const percent = expected > 0 ? Math.min(100, Math.round((paid / expected) * 100)) : 0;
+            return (
+              <div className="ts2-row-card ts2-guarantee" key={index}>
+                <div className="ts2-row-main">
+                  <strong>{`${text(row.building_name)} - ${text(row.unit_number)}`}</strong>
+                  <small>{formatLeaseReference(row.lease_number, row.lease_id)} · {Number(row.guarantee_months ?? 0)} mois · paiement : {date(row.payment_date)}</small>
+                  <div className="ts2-progress" aria-label={`${percent}% payé`}><div style={{ width: `${percent}%` }} /></div>
+                </div>
+                <div className="ts2-figures">
+                  <div><span>Attendue</span><strong>{amount(row.amount)}</strong></div>
+                  <div><span>Payée</span><strong>{amount(row.paid_amount)}</strong></div>
+                  <div><span>Reste</span><strong className={Number(row.remaining_amount ?? 0) > 0 ? 'ts2-debt' : ''}>{amount(row.remaining_amount)}</strong></div>
+                </div>
+                <StatusBadge value={text(row.status)} />
+              </div>
+            );
+          })}
+        </div>
+      ) : <CompactEmpty message="Aucune garantie enregistrée." />}
     </div>
   );
 }
@@ -546,99 +579,84 @@ function GuaranteeTable({ rows }: { rows: ReportRow[] }) {
 function InvoiceTable({ title, rows, navigate, onRemind }: { title: string; rows: ReportRow[]; navigate: (path: string) => void; onRemind?: (row: ReportRow, channel: 'EMAIL' | 'SMS' | 'WHATSAPP') => void }) {
   const showReminders = Boolean(onRemind);
   return (
-    <div className="detail-section report-section">
+    <div className="ts2-card">
       <h4>{title}</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Numero</th><th>Type</th><th>Periode</th><th>Date</th><th>Echeance</th><th>Immeuble</th><th>Unite</th><th className="right">Total</th><th className="right">Paye</th><th className="right">Reste</th><th>Statut</th>{showReminders && <th>Derniere relance</th>}{showReminders && <th className="right">Relances</th>}<th>Actions</th></tr></thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td>{text(row.invoice_number)}</td>
-                <td>{text(row.invoice_type)}</td>
-                <td>{periodText(row.month, row.year)}</td>
-                <td>{date(row.issue_date)}</td>
-                <td>{date(row.due_date)}</td>
-                <td>{text(row.building_name)}</td>
-                <td>{text(row.unit_number)}</td>
-                <td className="right">{amount(row.total)}</td>
-                <td className="right">{amount(row.paid_amount)}</td>
-                <td className="right">{amount(row.remaining_amount)}</td>
-                <td><StatusBadge value={invoiceCategoryLabel(row)} /></td>
-                {showReminders && <td>{reminderDate(row.last_reminder_at)}</td>}
-                {showReminders && <td className="right">{Number(row.reminder_count ?? 0)}</td>}
-                <td className="actions">
-                  <button className="icon-btn" title="Voir facture" onClick={() => navigate(`/invoices/${String(row.id)}`)}><Eye size={16} /></button>
-                  <button className="icon-btn" title="Imprimer facture" onClick={() => navigate(`/invoices/${String(row.id)}/print`)}><Printer size={16} /></button>
-                  {onRemind && <ReminderActions row={row} onRemind={onRemind} />}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && <CompactEmpty message={emptyInvoiceMessage(title)} />}
-      </div>
+      {rows.length ? (
+        <div className="table-wrap ts2-table">
+          <table>
+            <thead><tr><th>Numéro</th><th>Type</th><th>Période</th><th>Date</th><th>Échéance</th><th>Immeuble</th><th>Unité</th><th className="right">Total</th><th className="right">Payé</th><th className="right">Reste</th><th>Statut</th>{showReminders && <th>Dernière relance</th>}{showReminders && <th className="right">Relances</th>}<th>Actions</th></tr></thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index}>
+                  <td><strong>{text(row.invoice_number)}</strong></td>
+                  <td>{text(row.invoice_type)}</td>
+                  <td>{periodText(row.month, row.year)}</td>
+                  <td>{date(row.issue_date)}</td>
+                  <td>{date(row.due_date)}</td>
+                  <td>{text(row.building_name)}</td>
+                  <td>{text(row.unit_number)}</td>
+                  <td className="right"><strong>{amount(row.total)}</strong></td>
+                  <td className="right">{amount(row.paid_amount)}</td>
+                  <td className={`right ${Number(row.remaining_amount ?? 0) > 0 ? 'ts2-debt' : ''}`}>{amount(row.remaining_amount)}</td>
+                  <td><StatusBadge value={invoiceCategoryLabel(row)} /></td>
+                  {showReminders && <td>{reminderDate(row.last_reminder_at)}</td>}
+                  {showReminders && <td className="right">{Number(row.reminder_count ?? 0)}</td>}
+                  <td className="actions">
+                    <button className="icon-btn" title="Voir facture" onClick={() => navigate(`/invoices/${String(row.id)}`)}><Eye size={16} /></button>
+                    <button className="icon-btn" title="Imprimer facture" onClick={() => navigate(`/invoices/${String(row.id)}/print`)}><Printer size={16} /></button>
+                    {onRemind && <ReminderActions row={row} onRemind={onRemind} />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <CompactEmpty message={emptyInvoiceMessage(title)} />}
     </div>
   );
 }
 
 function PaymentTable({ rows }: { rows: ReportRow[] }) {
   return (
-    <div className="detail-section report-section">
+    <div className="ts2-card">
       <h4>Paiements</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Date</th><th>Reference</th><th>Facture</th><th>Immeuble</th><th>Unite</th><th>Devise</th><th className="right">Montant USD</th><th className="right">Montant CDF</th><th className="right">Taux</th><th>Mode paiement</th><th>Statut</th></tr></thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td>{date(row.payment_date)}</td>
-                <td>{text(row.reference)}</td>
-                <td>{text(row.invoice_number)}</td>
-                <td>{text(row.building_name)}</td>
-                <td>{text(row.unit_number)}</td>
-                <td>{text(row.currency, 'USD')}</td>
-                <td className="right">{amount(row.amount_usd ?? row.amount)}</td>
-                <td className="right">{amount(row.amount_cdf)}</td>
-                <td className="right">{amount(row.exchange_rate)}</td>
-                <td>{paymentMethodLabel(text(row.payment_method))}</td>
-                <td><StatusBadge value={text(row.status)} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && <CompactEmpty message="Aucun paiement trouve." />}
-      </div>
+      {rows.length ? (
+        <div className="ts2-stack">
+          {rows.map((row, index) => (
+            <div className="ts2-pay" key={index}>
+              <div className="ts2-pay-date">{date(row.payment_date)}</div>
+              <div className="ts2-row-main">
+                <strong>{text(row.invoice_number)}{row.reference ? ` · ${text(row.reference)}` : ''}</strong>
+                <small>{[text(row.building_name, ''), text(row.unit_number, ''), paymentMethodLabel(text(row.payment_method)), Number(row.amount_cdf ?? 0) > 0 ? `${amount(row.amount_cdf)} CDF (taux ${amount(row.exchange_rate)})` : ''].filter(Boolean).join(' · ')}</small>
+              </div>
+              {row.status ? <StatusBadge value={text(row.status)} /> : null}
+              <div className="ts2-pay-amount">{amount(row.amount_usd ?? row.amount)} <em>USD</em></div>
+            </div>
+          ))}
+        </div>
+      ) : <CompactEmpty message="Aucun paiement trouvé." />}
     </div>
   );
 }
 
 function DocumentTable({ rows, navigate }: { rows: ReportRow[]; navigate: (path: string) => void }) {
   return (
-    <div className="detail-section report-section">
-      <h4>Documents / contrats</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Document</th><th>Type</th><th>Immeuble</th><th>Unite</th><th>Bail</th><th>Date</th><th>Source</th><th>Action</th></tr></thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td>{text(row.file_name ?? row.name)}</td>
-                <td>{text(row.document_type)}</td>
-                <td>{text(row.building_name)}</td>
-                <td>{text(row.unit_number)}</td>
-                <td>{formatLeaseReference(row.lease_number, row.lease_id)}</td>
-                <td>{date(row.document_date ?? row.uploaded_at)}</td>
-                <td>{text(row.source_type, 'DOCUMENT')}</td>
-                <td className="actions">
-                  <button className="icon-btn" title="Voir le bail" onClick={() => navigate(`/leases/${String(row.lease_id)}`)}><Eye size={16} /></button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && <CompactEmpty message="Aucun document trouve." />}
-      </div>
+    <div className="ts2-card">
+      <h4>Documents et contrats</h4>
+      {rows.length ? (
+        <div className="ts2-stack">
+          {rows.map((row, index) => (
+            <div className="ts2-row-card" key={index}>
+              <div className="ts2-doc-icon" aria-hidden="true"><FileText size={16} /></div>
+              <div className="ts2-row-main">
+                <strong>{text(row.file_name ?? row.name)}</strong>
+                <small>{[text(row.document_type, ''), `${text(row.building_name, '')} ${text(row.unit_number, '')}`.trim(), `bail ${formatLeaseReference(row.lease_number, row.lease_id)}`, date(row.document_date ?? row.uploaded_at), text(row.source_type, 'DOCUMENT')].filter(Boolean).join(' · ')}</small>
+              </div>
+              <button className="icon-btn" title="Voir le bail" onClick={() => navigate(`/leases/${String(row.lease_id)}`)}><Eye size={16} /></button>
+            </div>
+          ))}
+        </div>
+      ) : <CompactEmpty message="Aucun document trouvé." />}
     </div>
   );
 }
@@ -646,15 +664,18 @@ function DocumentTable({ rows, navigate }: { rows: ReportRow[]; navigate: (path:
 function TimelineTable({ report }: { report: TenantReportData }) {
   const rows = tenantTimeline(report);
   return (
-    <div className="detail-section report-section">
-      <h4>Timeline</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Date</th><th>Evenement</th><th>Description</th><th>Utilisateur</th></tr></thead>
-          <tbody>{rows.map((row, index) => <tr key={index}><td>{row.Date}</td><td>{row.Evenement}</td><td>{row.Description}</td><td>{row.Utilisateur}</td></tr>)}</tbody>
-        </table>
-        {!rows.length && <CompactEmpty message="Aucun evenement trouve." />}
-      </div>
+    <div className="ts2-card">
+      <h4>Chronologie</h4>
+      {rows.length ? (
+        <div className="ts2-timeline">
+          {rows.map((row, index) => (
+            <div className="ts2-tl-item" key={index}>
+              <i />
+              <div><strong>{row.Evenement} <span>{row.Description}</span></strong><small>{row.Date}</small></div>
+            </div>
+          ))}
+        </div>
+      ) : <CompactEmpty message="Aucun événement trouvé." />}
     </div>
   );
 }
@@ -671,25 +692,24 @@ function ProfitabilityTable({
   const totalMonthlyExpected = totalActiveRentAmount + totalActiveSyndicAmount;
   const collectionRate = Number(report.total_invoiced ?? 0) > 0 ? (Number(report.total_paid ?? 0) / Number(report.total_invoiced ?? 0)) * 100 : 0;
   return (
-    <div className="detail-section report-section">
-      <h4>Rentabilite</h4>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Loyers actifs mensuels</th><th>Syndic mensuel</th><th>Total mensuel attendu</th><th>Total facture</th><th>Total encaisse</th><th>Reste a encaisser</th><th>Taux d'encaissement</th></tr></thead>
-          <tbody>
-            <tr>
-              <td>{amount(totalActiveRentAmount)}</td>
-              <td>{amount(totalActiveSyndicAmount)}</td>
-              <td>{amount(totalMonthlyExpected)}</td>
-              <td>{amount(report.total_invoiced)}</td>
-              <td>{amount(report.total_paid)}</td>
-              <td>{amount(report.remaining)}</td>
-              <td>{collectionRate.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}%</td>
-            </tr>
-          </tbody>
-        </table>
+    <>
+      <div className="ts2-card">
+        <h4>Taux d'encaissement</h4>
+        <div className="ts2-rate">
+          <strong>{collectionRate.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}%</strong>
+          <div className="ts2-progress"><div style={{ width: `${Math.min(100, Math.max(0, collectionRate))}%` }} /></div>
+          <small>{amount(report.total_paid)} encaissés sur {amount(report.total_invoiced)} facturés</small>
+        </div>
       </div>
-    </div>
+      <div className="ts2-kpis">
+        <div className="ts2-kpi"><span>Loyers actifs mensuels</span><strong>{amount(totalActiveRentAmount)}</strong></div>
+        <div className="ts2-kpi"><span>Syndic mensuel</span><strong>{amount(totalActiveSyndicAmount)}</strong></div>
+        <div className="ts2-kpi"><span>Total mensuel attendu</span><strong>{amount(totalMonthlyExpected)}</strong></div>
+        <div className="ts2-kpi"><span>Total facturé</span><strong>{amount(report.total_invoiced)}</strong></div>
+        <div className="ts2-kpi is-good"><span>Total encaissé</span><strong>{amount(report.total_paid)}</strong></div>
+        <div className={`ts2-kpi ${Number(report.remaining) > 0 ? 'is-bad' : ''}`}><span>Reste à encaisser</span><strong>{amount(report.remaining)}</strong></div>
+      </div>
+    </>
   );
 }
 
