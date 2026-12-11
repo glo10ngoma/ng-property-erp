@@ -1,4 +1,4 @@
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Save, ScrollText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, money, statusLabel } from '../api';
@@ -40,7 +40,7 @@ type CompanySettingsDefaults = {
 };
 
 const LEASE_USAGE_OPTIONS = [
-  { value: 'RESIDENTIAL', label: 'Residentiel' },
+  { value: 'RESIDENTIAL', label: 'Résidentiel' },
   { value: 'COMMERCIAL', label: 'Commercial' },
   { value: 'PROFESSIONAL', label: 'Professionnel' },
   { value: 'MIXED', label: 'Mixte' },
@@ -88,15 +88,15 @@ export function LeaseNew() {
   const contractTemplateCode = leaseTemplateCode(leaseUsage);
   const contractTemplateLabel = leaseTemplateLabel(leaseUsage);
   const activityLabel = leaseUsage === 'COMMERCIAL'
-    ? 'Activite ou destination commerciale'
+    ? 'Activité ou destination commerciale'
     : leaseUsage === 'PROFESSIONAL'
-      ? 'Activite ou destination professionnelle'
-      : 'Activite ou destination mixte';
+      ? 'Activité ou destination professionnelle'
+      : 'Activité ou destination mixte';
   const activityPlaceholder = leaseUsage === 'COMMERCIAL'
-    ? 'Ex: Boutique de vente, restaurant, depot'
+    ? 'Ex: Boutique de vente, restaurant, dépôt'
     : leaseUsage === 'PROFESSIONAL'
       ? 'Ex: Cabinet de conseil, bureau administratif, agence'
-      : 'Ex: Activites commerciales et professionnelles';
+      : 'Ex: Activités commerciales et professionnelles';
   const requiresActivity = leaseUsage === 'COMMERCIAL' || leaseUsage === 'PROFESSIONAL' || leaseUsage === 'MIXED';
 
   const buildingOptions = buildings.data.map((building) => ({
@@ -189,12 +189,12 @@ export function LeaseNew() {
     const startValue = String(form.get('start_date') ?? '').trim();
     const activityDescriptionValue = requiresActivity ? leaseActivityDescription.trim() : '';
 
-    if (!tenantValue) return setError('Selectionnez un locataire avant de creer le bail.');
-    if (!buildingId) return setError('Selectionnez un immeuble avant de creer le bail.');
-    if (leaseScope === 'UNIT' && !unitValue) return setError('Selectionnez une unite avant de creer le bail.');
-    if (!startValue) return setError('Selectionnez une date de debut.');
+    if (!tenantValue) return setError('Sélectionnez un locataire avant de créer le bail.');
+    if (!buildingId) return setError('Sélectionnez un immeuble avant de créer le bail.');
+    if (leaseScope === 'UNIT' && !unitValue) return setError('Sélectionnez une unité avant de créer le bail.');
+    if (!startValue) return setError('Sélectionnez une date de début.');
     if (requiresActivity && !activityDescriptionValue) {
-      return setError('Renseignez l activite ou la destination des lieux.');
+      return setError('Renseignez l’activité ou la destination des lieux.');
     }
 
     const payload = {
@@ -230,25 +230,60 @@ export function LeaseNew() {
     setError('');
     try {
       const response = await api.post('/leases', payload);
-      setMessage('Bail cree avec succes.');
+      setMessage('Bail créé avec succès.');
       setTimeout(() => navigate(`/leases/${response.data.id}`), 350);
     } catch (err: any) {
       const responseMessage = err?.response?.data?.message;
       const details = Array.isArray(responseMessage) ? responseMessage.filter(Boolean).map(String).join(' | ') : responseMessage;
-      setError(details || 'Impossible de creer le bail.');
+      setError(details || 'Impossible de créer le bail.');
     } finally {
       setSubmitting(false);
     }
   }
 
+  const selectedTenant = tenantOptions.find((tenant) => Number(tenant.id) === Number(tenantId));
+  const tenantLabel = selectedTenant
+    ? (selectedTenant.company_name || [selectedTenant.last_name, selectedTenant.post_name, selectedTenant.first_name].filter(Boolean).join(' ')).trim()
+    : '';
+  const usageLabel = LEASE_USAGE_OPTIONS.find((option) => option.value === leaseUsage)?.label ?? '';
+  const billingLabel = BILLING_FREQUENCY_OPTIONS.find((option) => String(option.value) === String(billingFrequencyMonths))?.label ?? '';
+  const propertyLabel = leaseScope === 'BUILDING'
+    ? (selectedBuilding ? `${selectedBuilding.name} · immeuble entier` : '')
+    : (selectedUnit ? `${selectedUnit.building_name} · ${selectedUnit.number}` : '');
+  const checklist = [
+    { label: 'Locataire', done: Boolean(tenantId) },
+    { label: 'Immeuble', done: Boolean(buildingId) },
+    ...(leaseScope === 'UNIT' ? [{ label: 'Unité', done: Boolean(unitId) }] : []),
+    { label: 'Date de début', done: Boolean(startDate) },
+    ...(requiresActivity ? [{ label: 'Activité des lieux', done: Boolean(leaseActivityDescription.trim()) }] : []),
+  ];
+  const missingCount = checklist.filter((item) => !item.done).length;
+  const formatDate = (value: string) => {
+    const parts = dateOnlyParts(value);
+    return parts ? `${String(parts.day).padStart(2, '0')}/${String(parts.month).padStart(2, '0')}/${parts.year}` : '';
+  };
+
   return (
-    <section>
+    <section className="ln2">
       <PageHeader title="Nouveau bail" action={<button className="secondary" onClick={() => navigate('/leases')}><ArrowLeft size={16} />Retour</button>} />
+      <div className="ln2-hero">
+        <div className="ln2-hero-title">
+          <span><ScrollText size={15} />Création d’un contrat de location</span>
+          <h3>{tenantLabel || 'Nouveau bail'}</h3>
+          <small>{propertyLabel || 'Choisissez le locataire, l’immeuble et l’unité pour commencer.'}</small>
+        </div>
+        <div className="ln2-hero-figures">
+          <div><span>Loyer</span><strong>{money(rentAmount)}</strong></div>
+          <div><span>Total mensuel</span><strong>{money(totalMonthly)}</strong></div>
+          <div><span>Garantie ({guaranteeMonths || 0} mois)</span><strong>{money(guaranteeAmount)}</strong></div>
+        </div>
+      </div>
       <SuccessMessage message={message} />
       {error && <div className="error-banner">{error}</div>}
-      <form className="lease-form" onSubmit={(event) => { event.preventDefault(); void save(new FormData(event.currentTarget)); }}>
-        <div className="detail-section report-section">
-          <h4>Parties concernees</h4>
+      <form className="lease-form ln2-form" onSubmit={(event) => { event.preventDefault(); void save(new FormData(event.currentTarget)); }}>
+        <div className="ln2-main">
+        <div className="detail-section report-section ln2-step">
+          <h4><b>1</b>Parties concernées</h4>
           <div className="lease-section-grid">
             <label className="lease-field-wide">Type de location
               <select value={leaseScope} onChange={(event) => {
@@ -256,14 +291,14 @@ export function LeaseNew() {
                 setLeaseScope(scope);
                 if (scope === 'BUILDING') setUnitId('');
               }}>
-                <option value="UNIT">Une unite / un appartement</option>
+                <option value="UNIT">Une unité / un appartement</option>
                 <option value="BUILDING">Immeuble entier</option>
               </select>
-              <small>Un bail « immeuble entier » bloque automatiquement toutes les unites pendant la periode du contrat.</small>
+              <small>Un bail « immeuble entier » bloque automatiquement toutes les unités pendant la période du contrat.</small>
             </label>
-            <label className="lease-field-wide">Immeuble<SearchableSelect options={buildingOptions} value={buildingId ? Number(buildingId) : null} onChange={(value) => { setBuildingId(value ? String(value) : ''); setUnitId(''); }} placeholder="Rechercher un immeuble" emptyMessage="Aucun immeuble trouve" /></label>
+            <label className="lease-field-wide">Immeuble<SearchableSelect options={buildingOptions} value={buildingId ? Number(buildingId) : null} onChange={(value) => { setBuildingId(value ? String(value) : ''); setUnitId(''); }} placeholder="Rechercher un immeuble" emptyMessage="Aucun immeuble trouvé" /></label>
             {leaseScope === 'UNIT' ? (
-              <label className="lease-field-wide">Unite / Appartement<SearchableSelect options={unitOptions} value={unitId ? Number(unitId) : null} onChange={(value) => setUnitId(value ? String(value) : '')} placeholder="Selectionner un appartement" emptyMessage="Aucune unite trouvee" /><input name="unit_id" value={unitId || ''} readOnly type="hidden" /></label>
+              <label className="lease-field-wide">Unité / Appartement<SearchableSelect options={unitOptions} value={unitId ? Number(unitId) : null} onChange={(value) => setUnitId(value ? String(value) : '')} placeholder="Sélectionner un appartement" emptyMessage="Aucune unité trouvée" /><input name="unit_id" value={unitId || ''} readOnly type="hidden" /></label>
             ) : (
               <div className="lease-field-wide info-banner">Le contrat et la facturation porteront sur l’ensemble de l’immeuble sélectionné.</div>
             )}
@@ -272,59 +307,62 @@ export function LeaseNew() {
           </div>
         </div>
 
-        <div className="detail-section report-section">
-          <h4>Informations du bail</h4>
+        <div className="detail-section report-section ln2-step">
+          <h4><b>2</b>Durée et périodicité</h4>
           <div className="lease-section-grid">
-            <label>Date debut<input name="start_date" type="date" value={startDate} onChange={(event) => updateStartDate(event.target.value)} required /></label>
+            <label>Date début<input name="start_date" type="date" value={startDate} onChange={(event) => updateStartDate(event.target.value)} required /></label>
             <label>Date fin<input name="end_date" type="date" value={endDate} onChange={(event) => updateEndDate(event.target.value)} /></label>
-            <label>Duree du bail (mois)<input name="duration" type="number" min="1" value={durationMonths} onChange={(event) => updateDuration(event.target.value)} placeholder="12" /></label>
-            <label>Preavis (mois)<input name="notice_months" type="number" min="0" value={noticeMonths} onChange={(event) => setNoticeMonths(event.target.value)} /></label>
+            <label>Durée du bail (mois)<input name="duration" type="number" min="1" value={durationMonths} onChange={(event) => updateDuration(event.target.value)} placeholder="12" /></label>
+            <label>Préavis (mois)<input name="notice_months" type="number" min="0" value={noticeMonths} onChange={(event) => setNoticeMonths(event.target.value)} /></label>
             <label className="lease-field-wide">
-              Periodicite de paiement du loyer
+              Périodicité de paiement du loyer
               <select name="billing_frequency_months" value={billingFrequencyMonths} onChange={(event) => setBillingFrequencyMonths(event.target.value)} required>
                 {BILLING_FREQUENCY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
-              <small>Determine le nombre de mois regroupes dans chaque cycle de facturation.</small>
+              <small>Détermine le nombre de mois regroupés dans chaque cycle de facturation.</small>
             </label>
+            <label>Usage du bail<select name="lease_usage" value={leaseUsage} onChange={(event) => setLeaseUsage(normalizeLeaseUsage(event.target.value))}>{LEASE_USAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+            <label>Statut<select name="status" defaultValue="DRAFT"><option value="DRAFT">Brouillon</option><option value="ACTIVE">Actif</option></select></label>
+            {requiresActivity ? (
+              <label className="lease-field-full">{activityLabel}<input name="lease_activity_description" value={leaseActivityDescription} onChange={(event) => setLeaseActivityDescription(event.target.value)} placeholder={activityPlaceholder} required /></label>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="detail-section report-section ln2-step">
+          <h4><b>3</b>Loyer et charges (USD)</h4>
+          <div className="lease-section-grid">
             <label>Loyer de base<input name="monthly_rent" type="number" required value={rent} onChange={(event) => setRent(Number(event.target.value))} /></label>
             <label>Frais d'entretien<input name="maintenance_fee_amount" type="number" min="0" value={maintenanceFee} onChange={(event) => setMaintenanceFee(Number(event.target.value))} /></label>
             <label>Frais syndic<input name="monthly_syndic_amount" type="number" min="0" value={syndicAmount} onChange={(event) => setSyndicAmount(Number(event.target.value))} /></label>
             <label>Autres charges<input name="other_charges_amount" type="number" min="0" value={otherCharges} onChange={(event) => setOtherCharges(Number(event.target.value))} /></label>
-            <label>Loyer<input className="locked-field" value={money(rentAmount)} readOnly /></label>
-            <label>Total mensuel<input className="locked-field" name="lease_total_amount" value={money(totalMonthly)} readOnly /></label>
-            <label>Devise<input className="locked-field" value="USD" readOnly /></label>
-            <label>Usage du bail<select name="lease_usage" value={leaseUsage} onChange={(event) => setLeaseUsage(normalizeLeaseUsage(event.target.value))}>{LEASE_USAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-            {requiresActivity ? (
-              <label className="lease-field-wide">{activityLabel}<input name="lease_activity_description" value={leaseActivityDescription} onChange={(event) => setLeaseActivityDescription(event.target.value)} placeholder={activityPlaceholder} required /></label>
-            ) : null}
-            <label>Statut<select name="status" defaultValue="DRAFT"><option value="DRAFT">Brouillon</option><option value="ACTIVE">Actif</option></select></label>
+            <label className="lease-field-wide">Loyer (base + entretien)<input className="locked-field" value={money(rentAmount)} readOnly /></label>
+            <label className="lease-field-wide">Total mensuel<input className="locked-field" name="lease_total_amount" value={money(totalMonthly)} readOnly /></label>
           </div>
         </div>
 
-        <div className="detail-section report-section">
-          <h4>Garantie locative</h4>
+        <div className="detail-section report-section ln2-step">
+          <h4><b>4</b>Garantie locative</h4>
           <div className="lease-section-grid">
             <label>Garantie (nombre de mois)<input name="guarantee_months" type="number" min="0" value={guaranteeMonths} onChange={(event) => setGuaranteeMonths(event.target.value)} /></label>
             <label>Montant garantie<input className="locked-field" name="rental_guarantee_amount" value={money(guaranteeAmount)} readOnly /></label>
-            <label>Statut garantie<input className="locked-field" value="Non payee" readOnly /></label>
-            <label>Date de paiement<input className="locked-field" value="" placeholder="Renseignee apres paiement trace" readOnly /></label>
-            <label>Devise<input className="locked-field" value="USD" readOnly /></label>
-            <label className="lease-field-full">Garantie locative<input className="locked-field" value={money(guaranteeAmount)} readOnly /></label>
+            <label>Statut garantie<input className="locked-field" value="Non payée" readOnly /></label>
+            <label>Date de paiement<input className="locked-field" value="" placeholder="Après paiement" readOnly /></label>
           </div>
         </div>
 
-        <div className="detail-section report-section">
-          <h4>Signature et contrat</h4>
+        <div className="detail-section report-section ln2-step">
+          <h4><b>5</b>Signature et contrat</h4>
           <div className="lease-section-grid">
             <label>Lieu signature<input name="signature_place" value={signaturePlace} onChange={(event) => setSignaturePlace(event.target.value)} /></label>
             <label>Date signature<input name="signature_date" type="date" value={signatureDate} onChange={(event) => setSignatureDate(event.target.value)} /></label>
-            <label>Modele<input className="locked-field" name="contract_template_code" value={contractTemplateCode} readOnly /></label>
-            <label className="lease-field-wide">Contrat prevu<input className="locked-field" value={contractTemplateLabel} readOnly /></label>
+            <label>Modèle<input className="locked-field" name="contract_template_code" value={contractTemplateCode} readOnly /></label>
+            <label>Contrat prévu<input className="locked-field" value={contractTemplateLabel} readOnly /></label>
           </div>
         </div>
 
-        <div className="detail-section report-section">
-          <h4>Observations</h4>
+        <div className="detail-section report-section ln2-step">
+          <h4><b>6</b>Observations</h4>
           <div className="lease-section-grid">
             <label className="lease-field-full">Notes<textarea name="notes" rows={3} placeholder="Observations internes" /></label>
             <label className="lease-field-full">
@@ -340,10 +378,43 @@ export function LeaseNew() {
           </div>
         </div>
 
-        <div className="actions">
+        <div className="actions ln2-actions">
           <button type="submit" disabled={submitting}><Save size={16} />{submitting ? 'Enregistrement...' : 'Enregistrer le bail'}</button>
           <button type="button" className="secondary" onClick={() => navigate('/leases')}>Annuler</button>
         </div>
+        </div>
+
+        <aside className="ln2-recap">
+          <div className="ln2-recap-card">
+            <h4>Récapitulatif</h4>
+            <dl>
+              <div><dt>Locataire</dt><dd>{tenantLabel || '—'}</dd></div>
+              <div><dt>Bien loué</dt><dd>{propertyLabel || '—'}</dd></div>
+              <div><dt>Période</dt><dd>{startDate ? `${formatDate(startDate)} → ${endDate ? formatDate(endDate) : 'durée indéterminée'}` : '—'}</dd></div>
+              <div><dt>Durée · préavis</dt><dd>{durationMonths || 0} mois · {noticeMonths || 0} mois</dd></div>
+              <div><dt>Facturation</dt><dd>{billingLabel || '—'}</dd></div>
+              <div><dt>Usage</dt><dd>{usageLabel} · {contractTemplateLabel}</dd></div>
+            </dl>
+          </div>
+          <div className="ln2-recap-card">
+            <h4>Montants mensuels</h4>
+            <dl className="ln2-amounts">
+              <div><dt>Loyer de base</dt><dd>{money(Number(rent || 0))}</dd></div>
+              <div><dt>Entretien</dt><dd>{money(Number(maintenanceFee || 0))}</dd></div>
+              <div><dt>Syndic</dt><dd>{money(Number(syndicAmount || 0))}</dd></div>
+              <div><dt>Autres charges</dt><dd>{money(Number(otherCharges || 0))}</dd></div>
+              <div className="ln2-total"><dt>Total mensuel</dt><dd>{money(totalMonthly)}</dd></div>
+              <div><dt>Garantie ({guaranteeMonths || 0} mois)</dt><dd>{money(guaranteeAmount)}</dd></div>
+            </dl>
+          </div>
+          <div className="ln2-recap-card">
+            <h4>À compléter</h4>
+            <ul className="ln2-checklist">
+              {checklist.map((item) => <li key={item.label} data-done={item.done}><span>{item.done ? '✓' : '○'}</span>{item.label}</li>)}
+            </ul>
+            <small>{missingCount === 0 ? 'Tous les champs obligatoires sont renseignés.' : `${missingCount} champ${missingCount > 1 ? 's' : ''} obligatoire${missingCount > 1 ? 's' : ''} à renseigner.`}</small>
+          </div>
+        </aside>
       </form>
     </section>
   );
@@ -409,6 +480,6 @@ function leaseTemplateLabel(value?: string | null) {
       return 'Contrat mixte';
     case 'RESIDENTIAL':
     default:
-      return 'Contrat residentiel';
+      return 'Contrat résidentiel';
   }
 }
