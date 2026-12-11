@@ -1,5 +1,5 @@
 import './building-report-tabs.css';
-import { ArrowLeft, Download, FileSpreadsheet, FileText, Printer, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Building2, CalendarRange, CheckCircle2, Download, FileSpreadsheet, FileText, Layers, MapPin, Printer, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, invoiceDisplayStatus, money, shortDate } from '../api';
@@ -39,17 +39,17 @@ type BuildingReportData = {
 
 const months = [
   ['1', 'Janvier'],
-  ['2', 'Fevrier'],
+  ['2', 'Février'],
   ['3', 'Mars'],
   ['4', 'Avril'],
   ['5', 'Mai'],
   ['6', 'Juin'],
   ['7', 'Juillet'],
-  ['8', 'Aout'],
+  ['8', 'Août'],
   ['9', 'Septembre'],
   ['10', 'Octobre'],
   ['11', 'Novembre'],
-  ['12', 'Decembre'],
+  ['12', 'Décembre'],
 ];
 
 export function BuildingReport() {
@@ -102,7 +102,7 @@ export function BuildingReport() {
     const label = channel === 'EMAIL' ? 'Email' : channel === 'SMS' ? 'SMS' : 'WhatsApp';
     if (!window.confirm(`Envoyer une relance ${label} pour la facture ${text(row.invoice_number)} ?`)) return;
     await api.post(`/reports/invoices/${invoiceId}/remind`, { channel });
-    setSuccess(`Relance ${label} envoyee.`);
+    setSuccess(`Relance ${label} envoyée.`);
     await loadReport();
   }
 
@@ -116,8 +116,22 @@ export function BuildingReport() {
   const invoices = [...(report?.paid_invoices ?? []), ...(report?.partial_invoices ?? []), ...(report?.unpaid_invoices ?? [])];
   const exportData = report ? buildReportExport(report, tenants, occupiedUnits, invoices) : null;
 
+  const tabs: Array<{ key: string; label: string; count?: number }> = [
+    { key: 'information', label: 'Informations immeuble' },
+    { key: 'finances', label: 'Résumé financier' },
+    { key: 'tenants', label: 'Locataires de cet immeuble', count: report ? tenants.length : undefined },
+    { key: 'units', label: 'Unités / appartements occupés', count: report ? occupiedUnits.length : undefined },
+    { key: 'invoices', label: 'Factures de la période', count: report ? invoices.length : undefined },
+    { key: 'paid', label: 'Locataires ayant payé', count: report ? report.tenants_paid.length : undefined },
+    { key: 'unpaid', label: "Locataires n'ayant pas payé", count: report ? report.tenants_unpaid.length : undefined },
+    { key: 'overdue', label: 'Factures en retard', count: report ? report.overdue_invoices.length : undefined },
+  ];
+  const collectRate = report && Number(report.finances.total_invoiced) > 0
+    ? Math.min(100, Math.round((Number(report.finances.total_paid) / Number(report.finances.total_invoiced)) * 100))
+    : 0;
+
   return (
-    <section>
+    <section className="br2">
       <PageHeader
         title="Rapport immeuble"
         action={(
@@ -132,91 +146,126 @@ export function BuildingReport() {
       />
       {success && <div className="success-message">{success}</div>}
 
-      <section className="detail-section report-section">
+      {report && (
+        <div className="br2-hero">
+          <div className="br2-hero-title">
+            <span><Building2 size={15} />{text(report.building.building_type, 'Résidence')}</span>
+            <h3>{text(report.building.name)}</h3>
+            <small><MapPin size={12} />{[report.building.address, report.building.commune, report.building.city].filter(Boolean).map(String).join(', ') || '—'}</small>
+            <div className="br2-hero-period">Période : <b>{shortDate(report.period.start)} → {shortDate(report.period.end)}</b></div>
+          </div>
+          <div className="br2-hero-figures">
+            <div><span>Occupation</span><strong>{report.occupancy_rate}%</strong><small>{report.occupied_units} / {report.units_total} unités</small></div>
+            <div><span>Total facturé</span><strong>{money(report.finances.total_invoiced)}</strong><small>{report.finances.invoices} facture{report.finances.invoices > 1 ? 's' : ''}</small></div>
+            <div><span>Total encaissé</span><strong>{money(report.finances.total_paid)}</strong><small>{collectRate}% encaissé</small></div>
+            <div className={Number(report.finances.remaining) > 0 ? 'br2-warn' : undefined}><span>Reste à encaisser</span><strong>{money(report.finances.remaining)}</strong><small>{report.overdue_invoices.length} en retard</small></div>
+          </div>
+        </div>
+      )}
+
+      <section className="detail-section report-section br2-filters">
         <h4>Filtres</h4>
-        <div className="quick-form">
-          <select value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })}>
-            <option value="">Mois</option>
-            {months.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <input type="number" min="2000" max="2100" value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value })} placeholder="Annee" />
-          <input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, month: '', start: event.target.value })} />
-          <input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, month: '', end: event.target.value })} />
-          <select value={filters.paymentStatus} onChange={(event) => setFilters({ ...filters, paymentStatus: event.target.value })}>
-            <option value="">Statut paiement</option>
-            <option value="PAID">Payee</option>
-            <option value="PARTIAL">Paiement partiel</option>
-            <option value="UNPAID">Non payee</option>
-            <option value="OVERDUE">En retard</option>
-          </select>
-          <select value={filters.tenantId} onChange={(event) => setFilters({ ...filters, tenantId: event.target.value })}>
-            <option value="">Tous les locataires</option>
-            {tenants.map((tenant) => <option key={String(tenant.id)} value={String(tenant.id)}>{String(tenant.tenant_name ?? '-')}</option>)}
-          </select>
-          <select value={filters.unitId} onChange={(event) => setFilters({ ...filters, unitId: event.target.value })}>
-            <option value="">Toutes les unites</option>
-            {units.map((unit) => <option key={String(unit.id)} value={String(unit.id)}>{String(unit.number ?? '-')}</option>)}
-          </select>
-          <button type="button" onClick={loadReport}><RefreshCw size={16} />Actualiser</button>
+        <div className="br2-filter-grid">
+          <label><span>Mois</span>
+            <select value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })}>
+              <option value="">Mois</option>
+              {months.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label><span>Année</span><input type="number" min="2000" max="2100" value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value })} placeholder="Année" /></label>
+          <label><span>Du</span><input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, month: '', start: event.target.value })} /></label>
+          <label><span>Au</span><input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, month: '', end: event.target.value })} /></label>
+          <label><span>Statut paiement</span>
+            <select value={filters.paymentStatus} onChange={(event) => setFilters({ ...filters, paymentStatus: event.target.value })}>
+              <option value="">Tous</option>
+              <option value="PAID">Payée</option>
+              <option value="PARTIAL">Paiement partiel</option>
+              <option value="UNPAID">Non payée</option>
+              <option value="OVERDUE">En retard</option>
+            </select>
+          </label>
+          <label><span>Locataire</span>
+            <select value={filters.tenantId} onChange={(event) => setFilters({ ...filters, tenantId: event.target.value })}>
+              <option value="">Tous les locataires</option>
+              {tenants.map((tenant) => <option key={String(tenant.id)} value={String(tenant.id)}>{String(tenant.tenant_name ?? '-')}</option>)}
+            </select>
+          </label>
+          <label><span>Unité</span>
+            <select value={filters.unitId} onChange={(event) => setFilters({ ...filters, unitId: event.target.value })}>
+              <option value="">Toutes les unités</option>
+              {units.map((unit) => <option key={String(unit.id)} value={String(unit.id)}>{String(unit.number ?? '-')}</option>)}
+            </select>
+          </label>
+          <div className="br2-filter-action"><button type="button" onClick={loadReport}><RefreshCw size={16} />Actualiser</button></div>
         </div>
       </section>
 
-      <nav className="building-report-tabs" aria-label="Navigation du rapport immeuble" role="tablist">
-        <button type="button" role="tab" id="building-report-tab-information" aria-controls="building-report-panel" aria-selected={activeTab === 'information'} className={activeTab === 'information' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('information')}>Informations immeuble</button>
-        <button type="button" role="tab" id="building-report-tab-finances" aria-controls="building-report-panel" aria-selected={activeTab === 'finances'} className={activeTab === 'finances' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('finances')}>Résumé financier</button>
-        <button type="button" role="tab" id="building-report-tab-tenants" aria-controls="building-report-panel" aria-selected={activeTab === 'tenants'} className={activeTab === 'tenants' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('tenants')}>Locataires de cet immeuble</button>
-        <button type="button" role="tab" id="building-report-tab-units" aria-controls="building-report-panel" aria-selected={activeTab === 'units'} className={activeTab === 'units' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('units')}>Unités / appartements occupés</button>
-        <button type="button" role="tab" id="building-report-tab-invoices" aria-controls="building-report-panel" aria-selected={activeTab === 'invoices'} className={activeTab === 'invoices' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('invoices')}>Factures de la période</button>
-        <button type="button" role="tab" id="building-report-tab-paid" aria-controls="building-report-panel" aria-selected={activeTab === 'paid'} className={activeTab === 'paid' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('paid')}>Locataires ayant payé</button>
-        <button type="button" role="tab" id="building-report-tab-unpaid" aria-controls="building-report-panel" aria-selected={activeTab === 'unpaid'} className={activeTab === 'unpaid' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('unpaid')}>Locataires n'ayant pas payé</button>
-        <button type="button" role="tab" id="building-report-tab-overdue" aria-controls="building-report-panel" aria-selected={activeTab === 'overdue'} className={activeTab === 'overdue' ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab('overdue')}>Factures en retard</button>
+      <nav className="building-report-tabs br2-tabs" aria-label="Navigation du rapport immeuble" role="tablist">
+        {tabs.map((tab) => (
+          <button key={tab.key} type="button" role="tab" id={`building-report-tab-${tab.key}`} aria-controls="building-report-panel" aria-selected={activeTab === tab.key} className={activeTab === tab.key ? 'building-report-tab is-active' : 'building-report-tab'} onClick={() => setActiveTab(tab.key)}>
+            {tab.label}{tab.count !== undefined && <b>{tab.count}</b>}
+          </button>
+        ))}
       </nav>
-      {!report && <EmptyState message={loading ? 'Chargement...' : 'Aucune donnee.'} />}
+      {!report && <EmptyState message={loading ? 'Chargement...' : 'Aucune donnée.'} />}
       {report && (
         <div id="building-report-panel" role="tabpanel" aria-labelledby={`building-report-tab-${activeTab}`}>
           {report && activeTab === 'information' && (
             <section className="detail-section report-section">
               <h4>Informations immeuble</h4>
-              <div className="summary-band">
-                <SummaryCard label="Nom immeuble" value={text(report.building.name)} />
-                <SummaryCard label="Type" value={text(report.building.building_type, 'Residence')} />
-                <SummaryCard label="Ville" value={text(report.building.city)} />
-                <SummaryCard label="Statut" value={text(report.building.status, 'Actif')} />
-                <SummaryCard label="Unites" value={report.units_total} />
-                <SummaryCard label="Occupees" value={report.occupied_units} />
-                <SummaryCard label="Libres" value={report.vacant_units} />
-                <SummaryCard label="Occupation" value={`${report.occupancy_rate}%`} />
-                <SummaryCard label="Periode" value={`${shortDate(report.period.start)} - ${shortDate(report.period.end)}`} wide />
-                <SummaryCard label="Adresse" value={text(report.building.address)} wide />
+              <div className="br2-info">
+                <InfoTile icon={<Building2 size={18} />} label="Nom immeuble" value={text(report.building.name)} />
+                <InfoTile icon={<Layers size={18} />} label="Type" value={text(report.building.building_type, 'Résidence')} />
+                <InfoTile icon={<MapPin size={18} />} label="Ville" value={text(report.building.city)} />
+                <InfoTile icon={<CheckCircle2 size={18} />} label="Statut" value={text(report.building.status, 'Actif')} />
+                <InfoTile icon={<MapPin size={18} />} label="Adresse" value={text(report.building.address)} wide />
+                <InfoTile icon={<CalendarRange size={18} />} label="Période" value={`${shortDate(report.period.start)} - ${shortDate(report.period.end)}`} wide />
+              </div>
+              <div className="br2-occ">
+                <div className="br2-occ-head"><span>Occupation des unités</span><strong>{report.occupancy_rate}%</strong></div>
+                <div className="br2-bar" role="progressbar" aria-label="Taux d'occupation" aria-valuenow={Number(report.occupancy_rate)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${Math.min(100, Math.max(0, Number(report.occupancy_rate)))}%` }} /></div>
+                <div className="br2-occ-legend">
+                  <span><b>{report.units_total}</b> unités au total</span>
+                  <span className="br2-ok"><b>{report.occupied_units}</b> occupées</span>
+                  <span className="br2-bad"><b>{report.vacant_units}</b> libres</span>
+                </div>
               </div>
             </section>
           )}
           {activeTab === 'finances' && <section className="detail-section report-section">
-            <h4>Resume financier</h4>
-            <div className="mini-stats">
-              <div className="mini-stat"><span>Locataires ayant paye</span><strong>{report.tenants_paid.length}</strong></div>
-              <div className="mini-stat"><span>Locataires non payeurs</span><strong>{report.tenants_unpaid.length}</strong></div>
-              <div className="mini-stat"><span>Factures payees</span><strong>{report.paid_invoices.length}</strong></div>
-              <div className="mini-stat"><span>Factures partielles</span><strong>{report.partial_invoices.length}</strong></div>
-              <div className="mini-stat"><span>Factures en retard</span><strong>{report.overdue_invoices.length}</strong></div>
-              <div className="mini-stat"><span>Total loyers factures</span><strong>{money(report.finances.total_rent_invoiced)}</strong></div>
-              <div className="mini-stat"><span>Total syndic facture</span><strong>{money(report.finances.total_syndic_invoiced)}</strong></div>
-              <div className="mini-stat"><span>Total facture</span><strong>{money(report.finances.total_invoiced)}</strong></div>
-              <div className="mini-stat"><span>Total encaisse</span><strong>{money(report.finances.total_paid)}</strong></div>
-              <div className="mini-stat"><span>Reste a encaisser</span><strong>{money(report.finances.remaining)}</strong></div>
+            <h4>Résumé financier</h4>
+            <div className="br2-kpis">
+              <div className="br2-kpi"><span>Total facturé</span><strong>{money(report.finances.total_invoiced)}</strong><small>Loyers {money(report.finances.total_rent_invoiced)} · Syndic {money(report.finances.total_syndic_invoiced)}</small></div>
+              <div className="br2-kpi br2-kpi-ok"><span>Total encaissé</span><strong>{money(report.finances.total_paid)}</strong>
+                <div className="br2-bar" role="progressbar" aria-label="Part encaissée" aria-valuenow={collectRate} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${collectRate}%` }} /></div>
+                <small>{collectRate}% du facturé</small></div>
+              <div className={Number(report.finances.remaining) > 0 ? 'br2-kpi br2-kpi-bad' : 'br2-kpi'}><span>Reste à encaisser</span><strong>{money(report.finances.remaining)}</strong><small>{report.overdue_invoices.length} facture{report.overdue_invoices.length > 1 ? 's' : ''} en retard</small></div>
+            </div>
+            <div className="br2-counts">
+              <div className="br2-count"><span>Locataires ayant payé</span><strong>{report.tenants_paid.length}</strong></div>
+              <div className="br2-count"><span>Locataires non payeurs</span><strong>{report.tenants_unpaid.length}</strong></div>
+              <div className="br2-count"><span>Factures payées</span><strong>{report.paid_invoices.length}</strong></div>
+              <div className="br2-count"><span>Factures partielles</span><strong>{report.partial_invoices.length}</strong></div>
+              <div className="br2-count"><span>Factures en retard</span><strong>{report.overdue_invoices.length}</strong></div>
+              <div className="br2-count"><span>Total loyers facturés</span><strong>{money(report.finances.total_rent_invoiced)}</strong></div>
+              <div className="br2-count"><span>Total syndic facturé</span><strong>{money(report.finances.total_syndic_invoiced)}</strong></div>
             </div>
           </section>}
 
           {activeTab === 'tenants' && <TenantTable rows={tenants} />}
-          {activeTab === 'units' && <UnitTable title="Unites / appartements occupes" rows={occupiedUnits} />}
-          {activeTab === 'invoices' && <InvoiceTable title="Factures de la periode" rows={invoices} />}
-          {activeTab === 'paid' && <TenantContactTable title="Locataires ayant paye" rows={report.tenants_paid} />}
-          {activeTab === 'unpaid' && <TenantContactTable title="Locataires n'ayant pas paye" rows={report.tenants_unpaid} onRemind={sendReminder} />}
+          {activeTab === 'units' && <UnitTable title="Unités / appartements occupés" rows={occupiedUnits} />}
+          {activeTab === 'invoices' && <InvoiceTable title="Factures de la période" rows={invoices} />}
+          {activeTab === 'paid' && <TenantContactTable title="Locataires ayant payé" rows={report.tenants_paid} />}
+          {activeTab === 'unpaid' && <TenantContactTable title="Locataires n'ayant pas payé" rows={report.tenants_unpaid} onRemind={sendReminder} />}
           {activeTab === 'overdue' && <InvoiceTable title="Factures en retard" rows={report.overdue_invoices} onRemind={sendReminder} />}
         </div>
       )}
     </section>
   );
+}
+
+function InfoTile({ icon, label, value, wide }: { icon: React.ReactNode; label: string; value: string; wide?: boolean }) {
+  return <div className={wide ? 'br2-tile br2-tile-wide' : 'br2-tile'}><span className="br2-tile-icon">{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>;
 }
 
 function SummaryCard({ label, value, wide }: { label: string; value: unknown; wide?: boolean }) {
@@ -229,7 +278,7 @@ function TenantTable({ rows }: { rows: ReportRow[] }) {
       <h4>Locataires de cet immeuble</h4>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Locataire</th><th>Telephone</th><th>Unite</th><th>Bail actif</th><th className="right">Loyer</th><th className="right">Syndic</th><th>Statut paiement</th><th className="right">Total facture</th><th className="right">Total paye</th><th className="right">Reste</th><th>Devise</th></tr></thead>
+          <thead><tr><th>Locataire</th><th>Téléphone</th><th>Unité</th><th>Bail actif</th><th className="right">Loyer</th><th className="right">Syndic</th><th>Statut paiement</th><th className="right">Total facturé</th><th className="right">Total payé</th><th className="right">Reste</th><th>Devise</th></tr></thead>
           <tbody>
             {rows.map((row, index) => (
               <tr key={index}>
@@ -260,7 +309,7 @@ function UnitTable({ title, rows }: { title: string; rows: ReportRow[] }) {
       <h4>{title}</h4>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Unite</th><th>Type</th><th>Statut</th><th className="right">Loyer</th><th className="right">Syndic</th><th className="right">Total mensuel</th><th>Devise</th></tr></thead>
+          <thead><tr><th>Unité</th><th>Type</th><th>Statut</th><th className="right">Loyer</th><th className="right">Syndic</th><th className="right">Total mensuel</th><th>Devise</th></tr></thead>
           <tbody>{rows.map((row, index) => <tr key={index}><td>{text(row.number)}</td><td>{text(row.type)}</td><td><StatusBadge value={text(row.status)} /></td><td className="right">{amount(leaseRentAmount(row))}</td><td className="right">{amount(row.monthly_syndic_amount)}</td><td className="right">{amount(leaseRentAmount(row) + Number(row.monthly_syndic_amount ?? 0))}</td><td>USD</td></tr>)}</tbody>
         </table>
         {!rows.length && <EmptyState />}
@@ -275,7 +324,7 @@ function InvoiceTable({ title, rows, onRemind }: { title: string; rows: ReportRo
       <h4>{title}</h4>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Facture</th><th>Locataire</th><th>Telephone</th><th>Email</th><th>Unite</th><th>Periode</th><th>Date</th><th>Echeance</th><th>Statut</th><th className="right">Loyer</th><th className="right">Syndic</th><th className="right">Montant</th><th className="right">Paye</th><th className="right">Reste</th><th>Devise</th><th>Derniere relance</th><th className="right">Relances</th>{onRemind && <th>Action</th>}</tr></thead>
+          <thead><tr><th>Facture</th><th>Locataire</th><th>Téléphone</th><th>Email</th><th>Unité</th><th>Période</th><th>Date</th><th>Échéance</th><th>Statut</th><th className="right">Loyer</th><th className="right">Syndic</th><th className="right">Montant</th><th className="right">Payé</th><th className="right">Reste</th><th>Devise</th><th>Dernière relance</th><th className="right">Relances</th>{onRemind && <th>Action</th>}</tr></thead>
           <tbody>
             {rows.map((row, index) => (
               <tr key={index}>
@@ -313,7 +362,7 @@ function TenantContactTable({ title, rows, onRemind }: { title: string; rows: Re
       <h4>{title}</h4>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Locataire</th><th>Telephone</th><th>Email</th><th>Unite</th><th>Facture</th><th className="right">Reste</th><th>Devise</th><th>Derniere relance</th><th className="right">Relances</th>{onRemind && <th>Action</th>}</tr></thead>
+          <thead><tr><th>Locataire</th><th>Téléphone</th><th>Email</th><th>Unité</th><th>Facture</th><th className="right">Reste</th><th>Devise</th><th>Dernière relance</th><th className="right">Relances</th>{onRemind && <th>Action</th>}</tr></thead>
           <tbody>
             {rows.map((row, index) => (
               <tr key={index}>
@@ -522,7 +571,7 @@ function periodText(month: unknown, year: unknown) {
 }
 
 function monthName(month: number) {
-  return ['Janvier', 'Fevrier', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Aout', 'Septembre', 'Octobre', 'Novembre', 'Decembre'][month - 1] ?? String(month);
+  return ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'][month - 1] ?? String(month);
 }
 
 function text(value: unknown, fallback = '-') {
