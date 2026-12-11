@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, FileSpreadsheet, FileText, Printer } from 'lucide-react';
+import { ArrowLeft, BedDouble, Bath, Building2, Check, FileSpreadsheet, FileText, Layers, Maximize2, Minus, Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -138,43 +138,57 @@ export function UnitDetail() {
       </div>
 
       <div className="ud2-panel" data-active={tab === 'overview'} data-tab="Aperçu">
-        <Section title="Informations appartement">
-          <div className="summary-band">
-            <SummaryItem label="Étage" value={text(unit.floor)} />
-            <SummaryItem label="Surface" value={unit.surface_area ? `${unit.surface_area} m²` : '-'} />
-            <SummaryItem label="Chambres" value={text(unit.bedrooms_count)} />
-            <SummaryItem label="Salles de bain" value={text(unit.bathrooms_count)} />
-            <SummaryItem label="Balcon" value={yesNo(unit.has_balcony)} />
-            <SummaryItem label="Parking" value={unit.has_parking ? `${unit.parking_spaces_count ?? 1} place(s)` : 'Non'} />
-            <SummaryItem label="Meublé" value={yesNo(unit.is_furnished)} />
-            <SummaryItem label="Climatisation" value={yesNo(unit.has_air_conditioning)} />
-            <SummaryItem label="Cuisine équipée" value={yesNo(unit.has_equipped_kitchen)} />
-            <SummaryItem label="Internet" value={yesNo(unit.has_internet)} />
-            <SummaryItem label="Compteur eau" value={meterLabel(unit.has_water_meter, unit.water_meter_number)} />
-            <SummaryItem label="Compteur électricité" value={meterLabel(unit.has_electricity_meter, unit.electricity_meter_number)} />
+        <div className="ud2-overview">
+          <div className="ud2-card">
+            <h4>Caractéristiques</h4>
+            <div className="ud2-facts">
+              <div className="ud2-fact"><Layers size={18} /><strong>{text(unit.floor)}</strong><span>Étage</span></div>
+              <div className="ud2-fact"><Maximize2 size={18} /><strong>{unit.surface_area ? `${unit.surface_area} m²` : '-'}</strong><span>Surface</span></div>
+              <div className="ud2-fact"><BedDouble size={18} /><strong>{text(unit.bedrooms_count)}</strong><span>Chambres</span></div>
+              <div className="ud2-fact"><Bath size={18} /><strong>{text(unit.bathrooms_count)}</strong><span>Salles de bain</span></div>
+            </div>
+            <h4>Équipements</h4>
+            <div className="ud2-amenities">
+              <Amenity label="Balcon" on={unit.has_balcony} />
+              <Amenity label={unit.has_parking ? `Parking (${unit.parking_spaces_count ?? 1} place${Number(unit.parking_spaces_count ?? 1) > 1 ? 's' : ''})` : 'Parking'} on={unit.has_parking} />
+              <Amenity label="Meublé" on={unit.is_furnished} />
+              <Amenity label="Climatisation" on={unit.has_air_conditioning} />
+              <Amenity label="Cuisine équipée" on={unit.has_equipped_kitchen} />
+              <Amenity label="Internet" on={unit.has_internet} />
+            </div>
+            <h4>Compteurs</h4>
+            <div className="ud2-meters">
+              <div className={`ud2-meter ${unit.has_water_meter ? 'is-on' : ''}`}><span>Compteur d'eau</span><strong>{meterLabel(unit.has_water_meter, unit.water_meter_number)}</strong></div>
+              <div className={`ud2-meter ${unit.has_electricity_meter ? 'is-on' : ''}`}><span>Compteur d'électricité</span><strong>{meterLabel(unit.has_electricity_meter, unit.electricity_meter_number)}</strong></div>
+            </div>
+            {(unit.description || unit.observations) && (
+              <div className="ud2-notes">
+                {unit.description && <div><span>Description</span><p>{unit.description}</p></div>}
+                {unit.observations && <div><span>Observations</span><p>{unit.observations}</p></div>}
+              </div>
+            )}
           </div>
-          {(unit.description || unit.observations) && (
-            <div className="compact-list">
-              {unit.description && <div className="compact-item"><span>Description</span><strong>{unit.description}</strong></div>}
-              {unit.observations && <div className="compact-item"><span>Observations</span><strong>{unit.observations}</strong></div>}
-            </div>
-          )}
-        </Section>
 
-        <Section title="Locataire actuel">
-          {unit.tenant_name ? (
-            <div className="summary-band">
-              <SummaryItem label="Nom" value={unit.tenant_name} />
-              <SummaryItem label="Téléphone" value={unit.tenant_phone || '-'} />
-              <SummaryItem label="Email" value={unit.tenant_email || '-'} />
-              <SummaryItem label="Bail" value={unit.current_lease_id ? leaseReference({ id: unit.current_lease_id, lease_number: unit.current_lease_number }) : '-'} />
-              <SummaryItem label="Statut du bail" value={unit.current_lease_status ? <StatusBadge value={unit.current_lease_status} /> : '-'} />
-              <SummaryItem label="Début du bail" value={dateText(unit.current_lease_start_date)} />
-              <SummaryItem label="Fin du bail" value={dateText(unit.current_lease_end_date)} />
-              <SummaryItem label="Situation" value={unit.situation || '-'} />
-            </div>
-          ) : <EmptyState title="Appartement non occupé." />}
-        </Section>
+          <div className="ud2-card ud2-tenant-card">
+            <h4>Locataire actuel</h4>
+            {unit.tenant_name ? (
+              <>
+                <div className="ud2-tenant-head">
+                  <div className="ud2-avatar" aria-hidden="true">{initials(unit.tenant_name)}</div>
+                  <div><strong>{unit.tenant_name}</strong><small>{unit.situation ? `Situation : ${unit.situation}` : ' '}</small></div>
+                </div>
+                <dl className="ud2-dl">
+                  <div><dt>Téléphone</dt><dd>{unit.tenant_phone || '-'}</dd></div>
+                  <div><dt>Email</dt><dd>{unit.tenant_email || '-'}</dd></div>
+                  <div><dt>Bail</dt><dd>{unit.current_lease_id ? leaseReference({ id: unit.current_lease_id, lease_number: unit.current_lease_number }) : '-'}</dd></div>
+                  <div><dt>Statut du bail</dt><dd>{unit.current_lease_status ? <StatusBadge value={unit.current_lease_status} /> : '-'}</dd></div>
+                  <div><dt>Début du bail</dt><dd>{dateText(unit.current_lease_start_date)}</dd></div>
+                  <div><dt>Fin du bail</dt><dd>{dateText(unit.current_lease_end_date)}</dd></div>
+                </dl>
+              </>
+            ) : <EmptyState title="Appartement non occupé." />}
+          </div>
+        </div>
       </div>
 
       <div className="ud2-panel" data-active={tab === 'leases'} data-tab="Baux et locataires">
@@ -286,6 +300,14 @@ export function UnitDetail() {
 }
 
 type TabKey = 'overview' | 'leases' | 'finance' | 'maintenance' | 'documents' | 'timeline';
+
+function Amenity({ label, on }: { label: string; on?: boolean }) {
+  return <span className={`ud2-amenity ${on ? 'is-on' : ''}`}>{on ? <Check size={14} /> : <Minus size={14} />}{label}</span>;
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <div className="report-section"><h4>{title}</h4>{children}</div>;
