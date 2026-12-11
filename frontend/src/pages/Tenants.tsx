@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, Eye, FilePlus, FileSpreadsheet, FileText, Pencil, Plus, ScrollText, Trash2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, Eye, FilePlus, FileSpreadsheet, FileText, LayoutGrid, Pencil, Phone, Plus, Rows3, ScrollText, Search, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { useAuth } from '../auth';
 import { EmptyState, Modal, PageHeader, StatusBadge, SuccessMessage } from '../components';
 import { useApiList } from '../hooks';
 import { formatLeaseReference } from '../utils/lease-reference';
+import { LeaseEndBadge } from './Units';
 
 type Tenant = {
   id: number;
@@ -94,6 +95,8 @@ export function Tenants() {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState({ status: '', building: '', unit: '', leaseType: '', paymentStatus: '', leaseExpiry: '', profession: '', nationality: '', reminder: '' });
   const [success, setSuccess] = useState('');
+  const [view, setView] = useState<'table' | 'cards'>(initialTenantView);
+  const [sortKey, setSortKey] = useState<TenantSortKey>('name');
   const [error, setError] = useState('');
   const [trashTarget, setTrashTarget] = useState<Tenant | null>(null);
   const [trashReason, setTrashReason] = useState('');
@@ -117,7 +120,14 @@ export function Tenants() {
     .filter((tenant) => !filters.nationality || tenant.nationality === filters.nationality)
     .filter((tenant) => !filters.reminder || matchesReminder(tenant, filters.reminder));
 
-  const sorted = [...filtered].sort((a, b) => tenantName(a).localeCompare(tenantName(b)));
+  const sorted = [...filtered].sort((a, b) => compareTenants(a, b, sortKey));
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    data.forEach((tenant) => { counts[tenant.status] = (counts[tenant.status] ?? 0) + 1; });
+    return counts;
+  }, [data]);
+  const hasActiveFilters = Boolean(query || Object.values(filters).some(Boolean));
+  const emptyFilters = { status: '', building: '', unit: '', leaseType: '', paymentStatus: '', leaseExpiry: '', profession: '', nationality: '', reminder: '' };
   const kpis = useMemo(() => ({
     total: sorted.length,
     activeLeases: sorted.reduce((sum, tenant) => sum + Number(tenant.active_lease_count ?? tenant.active_leases_count ?? 0), 0),
@@ -243,77 +253,143 @@ export function Tenants() {
     }
   }
 
+  const changeView = (next: 'table' | 'cards') => {
+    setView(next);
+    try { window.localStorage.setItem('tenants.view', next); } catch { /* stockage indisponible */ }
+  };
+
+  const rowActions = (tenant: Tenant) => (
+    <>
+      <button className="icon-btn" title="Voir" onClick={() => navigate(`/tenants/${tenant.id}/situation`)}><Eye size={16} /></button>
+      <button className="icon-btn" title="Situation" onClick={() => navigate(`/tenants/${tenant.id}/situation`)}><BarChart3 size={16} /></button>
+      {can('tenants.update') && <button className="icon-btn" title="Modifier" onClick={() => openForm(tenant)}><Pencil size={16} /></button>}
+      {can('documents.upload') && <button className="icon-btn" title="Nouveau bail" onClick={() => navigate(`/leases/new?tenantId=${tenant.id}`)}><ScrollText size={16} /></button>}
+      {can('invoices.create') && <button className="icon-btn" title="Nouvelle facture" onClick={() => createInvoice(tenant)}><FilePlus size={16} /></button>}
+      {can('tenants.delete') && <button className="icon-btn danger" title="Mettre à la corbeille" onClick={() => openTrashDialog(tenant)}><Trash2 size={16} /></button>}
+    </>
+  );
+
   return (
-    <section>
+    <section className="tn2" data-view={view}>
       <PageHeader title="Locataires" action={can('tenants.create') ? <button onClick={() => openForm()}><Plus size={16} />Nouveau locataire</button> : undefined} />
       <SuccessMessage message={success} />
 
-      <div className="mini-stats">
-        <div className="mini-stat"><span>Total locataires</span><strong>{kpis.total}</strong></div>
-        <div className="mini-stat"><span>Baux actifs</span><strong>{kpis.activeLeases}</strong></div>
-        <div className="mini-stat"><span>Preavis</span><strong>{kpis.notice}</strong></div>
-        <div className="mini-stat"><span>Partis</span><strong>{kpis.left}</strong></div>
-        <div className="mini-stat"><span>Sans bail</span><strong>{kpis.withoutLease}</strong></div>
-        <div className="mini-stat"><span>Avec impayes</span><strong>{kpis.withDebt}</strong></div>
-        <div className="mini-stat"><span>Total loyers</span><strong>{amount(kpis.totalRents)} USD</strong></div>
-        <div className="mini-stat"><span>Total syndic</span><strong>{amount(kpis.totalSyndic)} USD</strong></div>
-        <div className="mini-stat"><span>Total general</span><strong>{amount(kpis.totalGeneral)} USD</strong></div>
+      <div className="tn2-hero">
+        <div>
+          <span>Locataires</span><strong>{kpis.total}</strong>
+          <small>{kpis.activeLeases} {kpis.activeLeases > 1 ? 'baux actifs' : 'bail actif'}</small>
+        </div>
+        <div className={kpis.withDebt > 0 ? 'tn2-hero-alert' : ''}>
+          <span>Avec impayés</span><strong>{kpis.withDebt}</strong>
+          <small>{kpis.notice} préavis · {kpis.left} partis · {kpis.withoutLease} sans bail</small>
+        </div>
+        <div><span>Total loyers</span><strong>{amount(kpis.totalRents)}<em> USD</em></strong></div>
+        <div><span>Total syndic</span><strong>{amount(kpis.totalSyndic)}<em> USD</em></strong></div>
+        <div><span>Total général</span><strong>{amount(kpis.totalGeneral)}<em> USD</em></strong></div>
       </div>
 
-      <div className="table-toolbar">
-        <div className="toolbar-main"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher" /></div>
-        <div className="toolbar-actions">
+      <div className="tn2-bar">
+        <div className="tn2-search">
+          <Search size={16} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un locataire, un téléphone, une référence…" />
+          {query && <button type="button" className="tn2-clear" title="Effacer la recherche" onClick={() => setQuery('')}><X size={14} /></button>}
+        </div>
+        <div className="tn2-bar-actions">
+          <div className="tn2-view-toggle" role="group" aria-label="Mode d'affichage">
+            <button type="button" className={view === 'table' ? 'is-active' : ''} onClick={() => changeView('table')}><Rows3 size={15} />Tableau</button>
+            <button type="button" className={view === 'cards' ? 'is-active' : ''} onClick={() => changeView('cards')}><LayoutGrid size={15} />Cartes</button>
+          </div>
           <button className="secondary" onClick={() => exportCsv('locataires.csv', exportTenantRows(sorted))}><FileText size={15} />CSV</button>
           <button className="secondary" onClick={() => exportTenantListWorkbook(sorted)}><FileSpreadsheet size={15} />Excel</button>
         </div>
       </div>
 
-      <div className="quick-form tenants-filter-bar">
-        <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">Statut</option>{tenantStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select>
-        <select value={filters.building} onChange={(event) => setFilters({ ...filters, building: event.target.value })}><option value="">Immeuble</option>{buildings.map((building) => <option key={building} value={building}>{building}</option>)}</select>
-        <select value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value })}><option value="">Appartement</option>{units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select>
-        <select value={filters.leaseType} onChange={(event) => setFilters({ ...filters, leaseType: event.target.value })}><option value="">Type bail</option><option value="ACTIVE">Actif</option><option value="NONE">Sans bail</option></select>
-        <select value={filters.paymentStatus} onChange={(event) => setFilters({ ...filters, paymentStatus: event.target.value })}><option value="">Statut paiement</option><option value="PAID">Paye</option><option value="UNPAID">Impaye</option><option value="OVERDUE">En retard</option><option value="NONE">Non facture</option></select>
-        <select value={filters.leaseExpiry} onChange={(event) => setFilters({ ...filters, leaseExpiry: event.target.value })}><option value="">Bail echeance</option><option value="30">Moins de 30 jours</option><option value="60">Moins de 60 jours</option><option value="90">Moins de 90 jours</option></select>
-        <select value={filters.profession} onChange={(event) => setFilters({ ...filters, profession: event.target.value })}><option value="">Profession</option>{professions.map((profession) => <option key={profession} value={profession}>{profession}</option>)}</select>
-        <select value={filters.nationality} onChange={(event) => setFilters({ ...filters, nationality: event.target.value })}><option value="">Nationalite</option>{nationalities.map((item) => <option key={item} value={item}>{item}</option>)}</select>
-        <select value={filters.reminder} onChange={(event) => setFilters({ ...filters, reminder: event.target.value })}><option value="">Derniere relance</option><option value="NEVER">Jamais</option><option value="YES">Deja relance</option><option value="30">Moins de 30 jours</option></select>
-        <button type="button" className="secondary" onClick={() => setFilters({ status: '', building: '', unit: '', leaseType: '', paymentStatus: '', leaseExpiry: '', profession: '', nationality: '', reminder: '' })}>Reinitialiser</button>
+      <div className="tn2-chips" role="group" aria-label="Filtrer par statut">
+        <button type="button" className={!filters.status ? 'is-active' : ''} onClick={() => setFilters({ ...filters, status: '' })}>Tous <b>{data.length}</b></button>
+        {tenantStatuses.filter((status) => (statusCounts[status.value] ?? 0) > 0 || filters.status === status.value).map((status) => (
+          <button key={status.value} type="button" className={`tn2-chip-${status.value.toLowerCase()} ${filters.status === status.value ? 'is-active' : ''}`} onClick={() => setFilters({ ...filters, status: filters.status === status.value ? '' : status.value })}>
+            <i />{status.label} <b>{statusCounts[status.value] ?? 0}</b>
+          </button>
+        ))}
       </div>
 
-      <div className="table-wrap">
+      <div className="tn2-filters">
+        <label><span>Statut</span><select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">Tous</option>{tenantStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
+        <label><span>Immeuble</span><select value={filters.building} onChange={(event) => setFilters({ ...filters, building: event.target.value })}><option value="">Tous</option>{buildings.map((building) => <option key={building} value={building}>{building}</option>)}</select></label>
+        <label><span>Appartement</span><select value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value })}><option value="">Tous</option>{units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></label>
+        <label><span>Bail</span><select value={filters.leaseType} onChange={(event) => setFilters({ ...filters, leaseType: event.target.value })}><option value="">Tous</option><option value="ACTIVE">Actif</option><option value="NONE">Sans bail</option></select></label>
+        <label><span>Paiement</span><select value={filters.paymentStatus} onChange={(event) => setFilters({ ...filters, paymentStatus: event.target.value })}><option value="">Tous</option><option value="PAID">Payé</option><option value="UNPAID">Impayé</option><option value="OVERDUE">En retard</option><option value="NONE">Non facturé</option></select></label>
+        <label><span>Échéance du bail</span><select value={filters.leaseExpiry} onChange={(event) => setFilters({ ...filters, leaseExpiry: event.target.value })}><option value="">Toutes</option><option value="30">Moins de 30 jours</option><option value="60">Moins de 60 jours</option><option value="90">Moins de 90 jours</option></select></label>
+        <label><span>Profession</span><select value={filters.profession} onChange={(event) => setFilters({ ...filters, profession: event.target.value })}><option value="">Toutes</option>{professions.map((profession) => <option key={profession} value={profession}>{profession}</option>)}</select></label>
+        <label><span>Nationalité</span><select value={filters.nationality} onChange={(event) => setFilters({ ...filters, nationality: event.target.value })}><option value="">Toutes</option>{nationalities.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+        <label><span>Dernière relance</span><select value={filters.reminder} onChange={(event) => setFilters({ ...filters, reminder: event.target.value })}><option value="">Toutes</option><option value="NEVER">Jamais</option><option value="YES">Déjà relancé</option><option value="30">Moins de 30 jours</option></select></label>
+        <label><span>Trier par</span>
+          <select value={sortKey} onChange={(event) => setSortKey(event.target.value as TenantSortKey)}>
+            <option value="name">Nom A → Z</option>
+            <option value="balance">Solde restant ↓</option>
+            <option value="lease_end">Fin de bail proche</option>
+            <option value="rent">Loyer ↓</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="tn2-count">
+        <span><strong>{sorted.length}</strong> locataire{sorted.length > 1 ? 's' : ''}{sorted.length !== data.length ? ` sur ${data.length}` : ''}</span>
+        {hasActiveFilters && <button type="button" className="tn2-reset" onClick={() => { setQuery(''); setFilters(emptyFilters); }}><X size={13} />Réinitialiser les filtres</button>}
+      </div>
+
+      <div className="table-wrap tn2-table">
         <table>
-          <thead><tr><th>Reference client</th><th>Type</th><th>Nom</th><th>Telephone</th><th className="right">Loyer</th><th>Devise</th><th>Fin du bail</th><th>Dernier paiement</th><th className="right">Solde restant</th><th>Devise</th><th>Derniere relance</th><th>Statut</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Locataire</th><th>Téléphone</th><th className="right">Loyer (USD)</th><th>Fin du bail</th><th>Dernier paiement</th><th className="right">Solde restant (USD)</th><th>Dernière relance</th><th>Statut</th><th className="right">Actions</th></tr></thead>
           <tbody>
             {sorted.map((tenant) => (
-              <tr key={tenant.id} className="clickable-row" onClick={() => navigate(`/tenants/${tenant.id}/situation`)}>
-                <td>{tenant.client_reference ?? clientReference(tenant.id, tenant.tenant_number)}</td>
-                <td>{tenantTypeLabel(tenant.tenant_type)}</td>
-                <td>{tenantName(tenant)}</td>
-                <td>{tenant.phone}</td>
-                <td className="right">{amount(tenant.total_rent_amount)}</td>
-                <td>USD</td>
-                <td>{dateText(tenant.active_lease_end_date)}</td>
-                <td>{dateText(tenant.last_payment_date)}</td>
-                <td className="right">{amount(tenant.remaining_amount)}</td>
-                <td>USD</td>
-                <td>{tenant.last_reminder_at ? dateText(tenant.last_reminder_at) : 'Jamais'}</td>
-                <td><StatusBadge value={tenant.status} /></td>
-                <td className="actions actions-compact" onClick={(event) => event.stopPropagation()}>
-                  <button className="icon-btn" title="Voir" onClick={() => navigate(`/tenants/${tenant.id}/situation`)}><Eye size={16} /></button>
-                  <button className="icon-btn" title="Situation" onClick={() => navigate(`/tenants/${tenant.id}/situation`)}><BarChart3 size={16} /></button>
-                  {can('tenants.update') && <button className="icon-btn" title="Modifier" onClick={() => openForm(tenant)}><Pencil size={16} /></button>}
-                  {can('documents.upload') && <button className="icon-btn" title="Nouveau bail" onClick={() => navigate(`/leases/new?tenantId=${tenant.id}`)}><ScrollText size={16} /></button>}
-                  {can('invoices.create') && <button className="icon-btn" title="Nouvelle facture" onClick={() => createInvoice(tenant)}><FilePlus size={16} /></button>}
-                  {can('tenants.delete') && <button className="icon-btn danger" title="Mettre a la corbeille" onClick={() => openTrashDialog(tenant)}><Trash2 size={16} /></button>}
+              <tr key={tenant.id} className={`clickable-row tn2-row ${Number(tenant.remaining_amount ?? 0) > 0 ? 'has-debt' : ''}`} onClick={() => navigate(`/tenants/${tenant.id}/situation`)}>
+                <td>
+                  <div className="tn2-who">
+                    <div className="tn2-avatar" aria-hidden="true">{tenantInitials(tenant)}</div>
+                    <div className="tn2-who-main"><strong>{tenantName(tenant)}</strong><small>{tenant.client_reference ?? clientReference(tenant.id, tenant.tenant_number)} · {tenantTypeLabel(tenant.tenant_type)}</small></div>
+                  </div>
                 </td>
+                <td>{tenant.phone}</td>
+                <td className="right"><strong>{amount(tenant.total_rent_amount)}</strong></td>
+                <td>{tenant.active_lease_end_date ? <LeaseEndBadge date={tenant.active_lease_end_date} /> : <span className="tn2-muted">-</span>}</td>
+                <td>{tenant.last_payment_date ? dateText(tenant.last_payment_date) : <span className="tn2-muted">-</span>}</td>
+                <td className={`right ${Number(tenant.remaining_amount ?? 0) > 0 ? 'tn2-debt' : 'tn2-muted'}`}>{amount(tenant.remaining_amount)}</td>
+                <td>{tenant.last_reminder_at ? dateText(tenant.last_reminder_at) : <span className="tn2-muted">Jamais</span>}</td>
+                <td><StatusBadge value={tenant.status} /></td>
+                <td className="actions actions-compact tn2-actions" onClick={(event) => event.stopPropagation()}>{rowActions(tenant)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!sorted.length && <EmptyState title="Aucun locataire trouve." />}
+        {!sorted.length && <EmptyState title="Aucun locataire trouvé." />}
       </div>
-      <div className="pagination-bar"><span className="table-meta">{sorted.length} locataires affiches</span></div>
+
+      <div className="tn2-cards">
+        {sorted.map((tenant) => (
+          <article key={tenant.id} className={`tn2-card ${Number(tenant.remaining_amount ?? 0) > 0 ? 'has-debt' : ''}`} onClick={() => navigate(`/tenants/${tenant.id}/situation`)}>
+            <header>
+              <div className="tn2-who">
+                <div className="tn2-avatar" aria-hidden="true">{tenantInitials(tenant)}</div>
+                <div className="tn2-who-main"><strong>{tenantName(tenant)}</strong><small>{tenant.client_reference ?? clientReference(tenant.id, tenant.tenant_number)} · {tenantTypeLabel(tenant.tenant_type)}</small></div>
+              </div>
+              <StatusBadge value={tenant.status} />
+            </header>
+            <p className="tn2-card-phone"><Phone size={13} />{tenant.phone || '-'}</p>
+            <div className="tn2-card-figures">
+              <div><span>Loyer</span><strong>{amount(tenant.total_rent_amount)} <em>USD</em></strong></div>
+              <div><span>Solde restant</span><strong className={Number(tenant.remaining_amount ?? 0) > 0 ? 'tn2-debt' : ''}>{amount(tenant.remaining_amount)} <em>USD</em></strong></div>
+            </div>
+            <div className="tn2-card-meta">
+              <span>Fin du bail {tenant.active_lease_end_date ? <LeaseEndBadge date={tenant.active_lease_end_date} /> : <span className="tn2-muted">-</span>}</span>
+              <span>Dernier paiement : {tenant.last_payment_date ? dateText(tenant.last_payment_date) : '-'}</span>
+              <span>Relance : {tenant.last_reminder_at ? dateText(tenant.last_reminder_at) : 'Jamais'}</span>
+            </div>
+            <footer className="tn2-actions" onClick={(event) => event.stopPropagation()}>{rowActions(tenant)}</footer>
+          </article>
+        ))}
+        {!sorted.length && <div className="tn2-cards-empty"><EmptyState title="Aucun locataire trouvé." /></div>}
+      </div>
 
       {editing && (
         <Modal title={editing.id ? 'Modifier le locataire' : 'Nouveau locataire'} onClose={closeForm}>
@@ -468,6 +544,35 @@ function TenantForm({
       <button type="submit">Enregistrer</button>
     </form>
   );
+}
+
+type TenantSortKey = 'name' | 'balance' | 'lease_end' | 'rent';
+
+function initialTenantView(): 'table' | 'cards' {
+  try {
+    const saved = window.localStorage.getItem('tenants.view');
+    if (saved === 'table' || saved === 'cards') return saved;
+  } catch { /* stockage indisponible */ }
+  return window.innerWidth < 760 ? 'cards' : 'table';
+}
+
+function compareTenants(a: Tenant, b: Tenant, key: TenantSortKey) {
+  const byName = tenantName(a).localeCompare(tenantName(b));
+  if (key === 'balance') return Number(b.remaining_amount ?? 0) - Number(a.remaining_amount ?? 0) || byName;
+  if (key === 'rent') return Number(b.total_rent_amount ?? 0) - Number(a.total_rent_amount ?? 0) || byName;
+  if (key === 'lease_end') {
+    const da = a.active_lease_end_date ? String(a.active_lease_end_date).slice(0, 10) : '';
+    const db = b.active_lease_end_date ? String(b.active_lease_end_date).slice(0, 10) : '';
+    if (!da && !db) return byName;
+    if (!da) return 1;
+    if (!db) return -1;
+    return da.localeCompare(db) || byName;
+  }
+  return byName;
+}
+
+function tenantInitials(tenant: Tenant) {
+  return tenantName(tenant).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
 }
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
