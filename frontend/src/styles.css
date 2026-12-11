@@ -1717,3 +1717,53 @@ td.negative { color: #a4343a; }
   .ud2-meters, .ud2-dl { grid-template-columns: 1fr; }
   .ud2-card { padding: 14px; }
 }
+
+/* Fiche appartement : autres onglets (scopé à .ud2) */
+.ud2-stack { display: grid; gap: 8px; }
+.ud2-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.ud2-empty { margin: 0; padding: 18px 12px; text-align: center; color: #8aa0ad; background: #f7fafb; border: 1px dashed #d6e0e6; border-radius: 10px; font-size: 13px; }
+.ud2-row-card { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; padding: 12px 14px; background: #f7fafb; border: 1px solid #e6edf1; border-radius: 10px; }
+.ud2-row-main { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.ud2-row-main strong { color: #203845; overflow-wrap: anywhere; }
+.ud2-row-main small, .ud2-person-main small, .ud2-tl-item small { color: #637783; font-size: 12px; overflow-wrap: anywhere; }
+.ud2-row-figures { display: flex; gap: 18px; flex-wrap: wrap; }
+.ud2-row-figures > div { display: grid; gap: 1px; }
+.ud2-row-figures span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #637783; }
+.ud2-row-figures strong { font-size: 15px; color: #203845; }
+.ud2-row-figures em, .ud2-pay-amount em { font-style: normal; font-size: 11px; color: #6b7f8b; font-weight: 600; }
+.ud2-person { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #f7fafb; border: 1px solid #e6edf1; border-radius: 10px; }
+.ud2-person-main { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.ud2-person-main strong { color: #203845; overflow-wrap: anywhere; }
+.ud2-avatar-sm { width: 36px; height: 36px; font-size: 13px; }
+.ud2-avatar-doc { background: #e6eef3; color: #2a4a5b; }
+
+.ud2-timeline { display: grid; gap: 0; position: relative; padding-left: 4px; }
+.ud2-tl-item { display: grid; grid-template-columns: 14px 1fr; gap: 12px; padding: 0 0 16px; position: relative; }
+.ud2-tl-item:last-child { padding-bottom: 0; }
+.ud2-tl-item::before { content: ''; position: absolute; left: 6px; top: 14px; bottom: 0; width: 2px; background: #dde5ea; }
+.ud2-tl-item:last-child::before { display: none; }
+.ud2-tl-item > i { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #2f6f78; margin-top: 2px; z-index: 1; }
+.ud2-tl-item > div { display: grid; gap: 2px; }
+.ud2-tl-item strong { color: #203845; font-size: 14px; }
+.ud2-muted-inline { color: #6b7f8b; font-size: 12px; font-weight: 500; margin-left: 4px; }
+.ud2-tl-item b { margin-left: 8px; font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+.ud2-up { color: #a4343a; }
+.ud2-tl-item b.ud2-up { background: #fbe3e3; }
+.ud2-tl-item b.ud2-down { background: #e3f4ea; color: #1f7a4d; }
+td.ud2-down { color: #a4343a; font-weight: 700; }
+
+.ud2-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ud2-kpi { background: #fff; border: 1px solid #dde5ea; border-left: 4px solid #c9d6de; border-radius: 10px; padding: 12px 16px; display: grid; gap: 3px; }
+.ud2-kpi span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #637783; }
+.ud2-kpi strong { font-size: 24px; color: #203845; line-height: 1.1; }
+.ud2-kpi em { font-style: normal; font-size: 12px; font-weight: 600; color: #6b7f8b; }
+.ud2-kpi.is-good { border-left-color: #1f7a4d; }
+.ud2-kpi.is-bad { border-left-color: #d95a60; }
+.ud2-kpi.is-bad strong { color: #a4343a; }
+.ud2-table { border: 0; border-radius: 8px; max-height: none; }
+.ud2-pay { display: flex; align-items: center; gap: 14px; padding: 10px 12px; background: #f7fafb; border: 1px solid #e6edf1; border-radius: 10px; }
+.ud2-pay-date { flex: 0 0 88px; font-size: 13px; color: #425466; }
+.ud2-pay-amount { font-weight: 800; font-size: 16px; color: #1f7a4d; white-space: nowrap; }
+
+@media (max-width: 1100px) { .ud2-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ud2-two { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .ud2-pay { flex-wrap: wrap; } .ud2-pay-date { flex-basis: 100%; } }

@@ -192,108 +192,193 @@ export function UnitDetail() {
       </div>
 
       <div className="ud2-panel" data-active={tab === 'leases'} data-tab="Baux et locataires">
-        <Section title="Historique des baux">
-          <Table
-            headers={['Locataire', 'Début', 'Fin', 'Loyer', 'Syndic', 'Total mensuel', 'Devise', 'Statut']}
-            rows={unit.leases.map((lease) => [lease.tenant_name, dateText(lease.start_date), dateText(lease.end_date), amount(leaseRentAmount(lease)), amount(lease.monthly_syndic_amount), amount(leaseRentAmount(lease) + Number(lease.monthly_syndic_amount ?? 0)), 'USD', <StatusBadge value={lease.status} />])}
-          />
-        </Section>
-
-        <Section title="Anciens locataires">
-          <Table
-            headers={['Locataire', 'Téléphone', 'Email', 'Entrée', 'Statut']}
-            rows={oldTenants.map((tenant) => [`${tenant.first_name} ${tenant.last_name}`, tenant.phone || '-', tenant.email || '-', dateText(tenant.move_in_date), <StatusBadge value={tenant.status} />])}
-            emptyLabel="Aucun ancien locataire."
-          />
-        </Section>
-
-        <Section title="Historique des loyers">
-          <Table
-            headers={['Locataire', 'Début', 'Fin', 'Loyer', 'Syndic', 'Total mensuel', 'Devise']}
-            rows={unit.rent_history.map((row) => [row.tenant_name, dateText(row.start_date), dateText(row.end_date), amount(leaseRentAmount(row)), amount(row.monthly_syndic_amount), amount(leaseRentAmount(row) + Number(row.monthly_syndic_amount ?? 0)), 'USD'])}
-            emptyLabel="Aucun historique de loyer."
-          />
-        </Section>
-      </div>
-
-      <div className="ud2-panel" data-active={tab === 'finance'} data-tab="Finances">
-        <div className="mini-stats">
-          <div className="mini-stat"><span>Total facturé</span><strong>{amount(finance.totalInvoiced)} USD</strong></div>
-          <div className="mini-stat"><span>Total encaissé</span><strong>{amount(finance.totalCollected)} USD</strong></div>
-          <div className="mini-stat"><span>Impayés</span><strong>{amount(finance.totalUnpaid)} USD</strong></div>
-          <div className="mini-stat"><span>Factures en retard</span><strong>{finance.overdueInvoices}</strong></div>
-        </div>
-
-        <Section title="Factures liées">
-          <Table
-            headers={['Facture', 'Locataire', 'Émission', 'Échéance', 'Loyer', 'Syndic', 'Total', 'Payé', 'Reste', 'Devise', 'Statut']}
-            rows={unit.invoices.map((invoice) => [
-              invoice.invoice_number,
-              invoice.tenant_name,
-              dateText(invoice.issue_date),
-              dateText(invoice.due_date),
-              amount(invoice.rent_amount),
-              amount(invoice.syndic_amount),
-              amount(invoice.total),
-              amount(invoice.paid_amount),
-              amount(invoice.remaining_amount),
-              'USD',
-              <StatusBadge value={invoiceDisplayStatus(invoice.status, invoice.due_date)} />,
-            ])}
-            emptyLabel="Aucune facture."
-          />
-        </Section>
-
-        <Section title="Historique des paiements">
-          <Table
-            headers={['Facture', 'Locataire', 'Date', 'Montant', 'Devise', 'Mode', 'Reçu']}
-            rows={unit.payments.map((payment) => [payment.invoice_number, payment.tenant_name, dateText(payment.payment_date), amount(payment.amount), 'USD', paymentMethodLabel(payment.payment_method), payment.receipt_number || '-'])}
-            emptyLabel="Aucun paiement."
-          />
-        </Section>
-      </div>
-
-      <div className="ud2-panel" data-active={tab === 'maintenance'} data-tab="Maintenance">
-        <Section title="Historique maintenance">
-          <Table
-            headers={['Référence', 'Titre', 'Priorité', 'Date', 'Résolution', 'Statut']}
-            rows={unit.maintenance.map((item) => [item.request_number || `#${item.id}`, item.title || '-', item.priority || '-', dateText(item.reported_at), dateText(item.resolved_at), <StatusBadge value={item.status} />])}
-            emptyLabel="Aucune intervention maintenance."
-          />
-        </Section>
-      </div>
-
-      <div className="ud2-panel" data-active={tab === 'documents'} data-tab="Documents et photos">
-        <Section title="Documents">
-          <Table
-            headers={['Document', 'Type', 'Date']}
-            rows={unit.documents.map((document) => [document.name, document.type || '-', dateText(document.created_at)])}
-            emptyLabel="Aucun document lié."
-          />
-        </Section>
-
-        <Section title="Photos (prévu)">
-          <Table
-            headers={['Photo', 'Date']}
-            rows={unit.photos.map((photo) => [photo.name, dateText(photo.created_at)])}
-            emptyLabel="Aucune photo pour le moment."
-          />
-        </Section>
-      </div>
-
-      <div className="ud2-panel" data-active={tab === 'timeline'} data-tab="Historique">
-        <Section title="Chronologie">
-          {unit.timeline.length ? (
-            <div className="timeline-list">
-              {unit.timeline.map((event, index) => (
-                <div className="timeline-item" key={`${event.date}-${index}`}>
-                  <span>{dateText(event.date)}</span>
-                  <strong>{event.title}</strong>
+        <div className="ud2-card">
+          <h4>Historique des baux</h4>
+          {unit.leases.length ? (
+            <div className="ud2-stack">
+              {unit.leases.map((lease) => (
+                <div className="ud2-row-card" key={lease.id}>
+                  <div className="ud2-row-main">
+                    <strong>{lease.tenant_name}</strong>
+                    <small>{leaseReference(lease)} · du {dateText(lease.start_date)} au {lease.end_date ? dateText(lease.end_date) : 'en cours'} · {leaseDuration(lease.start_date, lease.end_date)}</small>
+                  </div>
+                  <div className="ud2-row-figures">
+                    <div><span>Loyer</span><strong>{amount(leaseRentAmount(lease))}</strong></div>
+                    <div><span>Syndic</span><strong>{amount(lease.monthly_syndic_amount)}</strong></div>
+                    <div><span>Total mensuel</span><strong>{amount(leaseRentAmount(lease) + Number(lease.monthly_syndic_amount ?? 0))} <em>USD</em></strong></div>
+                  </div>
+                  <StatusBadge value={lease.status} />
                 </div>
               ))}
             </div>
-          ) : <EmptyState title="Aucun événement." />}
-        </Section>
+          ) : <p className="ud2-empty">Aucun bail pour cet appartement.</p>}
+        </div>
+
+        <div className="ud2-two">
+          <div className="ud2-card">
+            <h4>Anciens locataires</h4>
+            {oldTenants.length ? (
+              <div className="ud2-stack">
+                {oldTenants.map((tenant) => (
+                  <div className="ud2-person" key={tenant.id}>
+                    <div className="ud2-avatar ud2-avatar-sm" aria-hidden="true">{initials(`${tenant.first_name} ${tenant.last_name}`)}</div>
+                    <div className="ud2-person-main">
+                      <strong>{tenant.first_name} {tenant.last_name}</strong>
+                      <small>{tenant.phone || '-'} · {tenant.email || '-'}</small>
+                      <small>Entrée : {dateText(tenant.move_in_date)}</small>
+                    </div>
+                    <StatusBadge value={tenant.status} />
+                  </div>
+                ))}
+              </div>
+            ) : <p className="ud2-empty">Aucun ancien locataire.</p>}
+          </div>
+
+          <div className="ud2-card">
+            <h4>Évolution des loyers</h4>
+            {unit.rent_history.length ? (
+              <div className="ud2-timeline">
+                {unit.rent_history.map((row, index) => {
+                  const previous = unit.rent_history[index + 1];
+                  const current = leaseRentAmount(row);
+                  const delta = previous ? current - leaseRentAmount(previous) : 0;
+                  return (
+                    <div className="ud2-tl-item" key={row.id}>
+                      <i />
+                      <div>
+                        <strong>{amount(current)} USD <span className="ud2-muted-inline">+ syndic {amount(row.monthly_syndic_amount)}</span>{previous && delta !== 0 && <b className={delta > 0 ? 'ud2-up' : 'ud2-down'}>{delta > 0 ? '+' : ''}{amount(delta)}</b>}</strong>
+                        <small>{row.tenant_name} · depuis le {dateText(row.start_date)}{row.end_date ? ` jusqu'au ${dateText(row.end_date)}` : ''}</small>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <p className="ud2-empty">Aucun historique de loyer.</p>}
+          </div>
+        </div>
+      </div>
+
+      <div className="ud2-panel" data-active={tab === 'finance'} data-tab="Finances">
+        <div className="ud2-kpis">
+          <div className="ud2-kpi"><span>Total facturé</span><strong>{amount(finance.totalInvoiced)}<em> USD</em></strong></div>
+          <div className="ud2-kpi is-good"><span>Total encaissé</span><strong>{amount(finance.totalCollected)}<em> USD</em></strong></div>
+          <div className={`ud2-kpi ${finance.totalUnpaid > 0 ? 'is-bad' : ''}`}><span>Impayés</span><strong>{amount(finance.totalUnpaid)}<em> USD</em></strong></div>
+          <div className={`ud2-kpi ${finance.overdueInvoices > 0 ? 'is-bad' : ''}`}><span>Factures en retard</span><strong>{finance.overdueInvoices}</strong></div>
+        </div>
+
+        <div className="ud2-card">
+          <h4>Factures liées</h4>
+          {unit.invoices.length ? (
+            <div className="table-wrap ud2-table">
+              <table>
+                <thead><tr><th>Facture</th><th>Locataire</th><th>Émission</th><th>Échéance</th><th className="right">Loyer</th><th className="right">Syndic</th><th className="right">Total</th><th className="right">Payé</th><th className="right">Reste</th><th>Statut</th></tr></thead>
+                <tbody>
+                  {unit.invoices.map((invoice) => (
+                    <tr key={invoice.id}>
+                      <td><strong>{invoice.invoice_number}</strong></td>
+                      <td>{invoice.tenant_name}</td>
+                      <td>{dateText(invoice.issue_date)}</td>
+                      <td>{dateText(invoice.due_date)}</td>
+                      <td className="right">{amount(invoice.rent_amount)}</td>
+                      <td className="right">{amount(invoice.syndic_amount)}</td>
+                      <td className="right"><strong>{amount(invoice.total)}</strong></td>
+                      <td className="right">{amount(invoice.paid_amount)}</td>
+                      <td className={`right ${Number(invoice.remaining_amount) > 0 ? 'ud2-down' : ''}`}>{amount(invoice.remaining_amount)}</td>
+                      <td><StatusBadge value={invoiceDisplayStatus(invoice.status, invoice.due_date)} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="ud2-empty">Aucune facture.</p>}
+        </div>
+
+        <div className="ud2-card">
+          <h4>Historique des paiements</h4>
+          {unit.payments.length ? (
+            <div className="ud2-stack">
+              {unit.payments.map((payment) => (
+                <div className="ud2-pay" key={payment.id}>
+                  <div className="ud2-pay-date"><strong>{dateText(payment.payment_date)}</strong></div>
+                  <div className="ud2-row-main">
+                    <strong>{payment.invoice_number}</strong>
+                    <small>{payment.tenant_name} · {paymentMethodLabel(payment.payment_method)}{payment.receipt_number ? ` · Reçu ${payment.receipt_number}` : ''}</small>
+                  </div>
+                  <div className="ud2-pay-amount">{amount(payment.amount)} <em>USD</em></div>
+                </div>
+              ))}
+            </div>
+          ) : <p className="ud2-empty">Aucun paiement.</p>}
+        </div>
+      </div>
+
+      <div className="ud2-panel" data-active={tab === 'maintenance'} data-tab="Maintenance">
+        <div className="ud2-card">
+          <h4>Historique maintenance</h4>
+          {unit.maintenance.length ? (
+            <div className="ud2-stack">
+              {unit.maintenance.map((item) => (
+                <div className="ud2-row-card" key={item.id}>
+                  <div className="ud2-row-main">
+                    <strong>{item.title || item.request_number || `#${item.id}`}</strong>
+                    <small>{item.request_number || `#${item.id}`} · signalé le {dateText(item.reported_at)}{item.resolved_at ? ` · résolu le ${dateText(item.resolved_at)}` : ''}</small>
+                  </div>
+                  <div className="ud2-row-figures">
+                    <div><span>Priorité</span><strong>{item.priority || '-'}</strong></div>
+                  </div>
+                  <StatusBadge value={item.status} />
+                </div>
+              ))}
+            </div>
+          ) : <p className="ud2-empty">Aucune intervention de maintenance.</p>}
+        </div>
+      </div>
+
+      <div className="ud2-panel" data-active={tab === 'documents'} data-tab="Documents et photos">
+        <div className="ud2-two">
+          <div className="ud2-card">
+            <h4>Documents</h4>
+            {unit.documents.length ? (
+              <div className="ud2-stack">
+                {unit.documents.map((document) => (
+                  <div className="ud2-person" key={document.id}>
+                    <div className="ud2-avatar ud2-avatar-sm ud2-avatar-doc" aria-hidden="true"><FileText size={16} /></div>
+                    <div className="ud2-person-main"><strong>{document.name}</strong><small>{document.type || '-'} · {dateText(document.created_at)}</small></div>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="ud2-empty">Aucun document lié.</p>}
+          </div>
+          <div className="ud2-card">
+            <h4>Photos</h4>
+            {unit.photos.length ? (
+              <div className="ud2-stack">
+                {unit.photos.map((photo) => (
+                  <div className="ud2-person" key={photo.id}>
+                    <div className="ud2-avatar ud2-avatar-sm ud2-avatar-doc" aria-hidden="true"><FileText size={16} /></div>
+                    <div className="ud2-person-main"><strong>{photo.name}</strong><small>{dateText(photo.created_at)}</small></div>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="ud2-empty">Aucune photo pour le moment (fonction prévue).</p>}
+          </div>
+        </div>
+      </div>
+
+      <div className="ud2-panel" data-active={tab === 'timeline'} data-tab="Historique">
+        <div className="ud2-card">
+          <h4>Chronologie</h4>
+          {unit.timeline.length ? (
+            <div className="ud2-timeline">
+              {unit.timeline.map((event, index) => (
+                <div className="ud2-tl-item" key={`${event.date}-${index}`}>
+                  <i />
+                  <div><strong>{event.title}</strong><small>{dateText(event.date)}</small></div>
+                </div>
+              ))}
+            </div>
+          ) : <p className="ud2-empty">Aucun événement.</p>}
+        </div>
       </div>
     </section>
   );
