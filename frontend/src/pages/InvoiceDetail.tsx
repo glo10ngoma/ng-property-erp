@@ -1171,9 +1171,9 @@ function toIsoDate(value: string) {
 
 function periodLabel(month: number, year: number) {
   if (!month || !year) return '-';
-  const start = new Date(Number(year), Number(month) - 1, 1);
-  const end = new Date(Number(year), Number(month), 0);
-  return `${monthLabel(month)} ${year} (${shortDate(start.toISOString())} - ${shortDate(end.toISOString())})`;
+  const lastDay = new Date(Number(year), Number(month), 0).getDate();
+  const mm = String(month).padStart(2, '0');
+  return `${monthLabel(month)} ${year} (${shortDate(`${year}-${mm}-01`)} - ${shortDate(`${year}-${mm}-${String(lastDay).padStart(2, '0')}`)})`;
 }
 
 function periodStart(month: string, year: string) {
@@ -1183,7 +1183,8 @@ function periodStart(month: string, year: string) {
 
 function periodEnd(month: string, year: string) {
   if (!month || !year) return '';
-  return new Date(Number(year), Number(month), 0).toISOString().slice(0, 10);
+  const lastDay = new Date(Number(year), Number(month), 0).getDate();
+  return `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 }
 
 function inferInvoiceItemType(description: string) {

@@ -11095,6 +11095,17 @@ export class SaasService {
           );
         }
       }
+      if (currency === 'USD' && leaseId) {
+        await this.applyTenantCreditToOpenInvoicesInTransaction(client, {
+          organizationId: this.context.organizationId(),
+          creditId: Number(credit.rows[0].id),
+          leaseId,
+          tenantId,
+          createdBy: this.context.userId() ?? null,
+        });
+        const refreshedCredit = await client.query(`SELECT * FROM tenant_credits WHERE id = $1`, [credit.rows[0].id]);
+        if (refreshedCredit.rows[0]) credit.rows[0] = refreshedCredit.rows[0];
+      }
       await client.query(
         `INSERT INTO audit_logs (organization_id, user_id, action, resource, resource_id, method, path, status_code, metadata)
          VALUES ($1, $2, 'TENANT_CREDIT_CREATED', 'tenant_credits', $3, 'POST', '/api/tenant-credits', 201, $4)`,
@@ -11287,6 +11298,8 @@ export class SaasService {
     leaseId: number | null;
     tenantId: number | null;
     createdBy?: number | null;
+    /** Limite l'imputation à un seul crédit (imputation d'un crédit qui vient d'être enregistré). */
+    onlyCreditId?: number | null;
   }) {
     if (!args.leaseId || !args.tenantId) {
       return { applied_total: 0, allocations: [] as Array<Record<string, unknown>> };
@@ -11319,12 +11332,20 @@ export class SaasService {
          AND status IN ('AVAILABLE', 'PARTIALLY_USED')
          AND remaining_amount > 0
          AND deleted_at IS NULL
+         AND ($4::INT IS NULL OR id = $4::INT)
        ORDER BY payment_date ASC, id ASC
        FOR UPDATE`,
-      [args.organizationId, args.leaseId, args.tenantId],
+      [args.organizationId, args.leaseId, args.tenantId, args.onlyCreditId ?? null],
     );
 
-    let remainingToApply = Number(invoice.total ?? 0);
+    // Montant restant dû : total moins ce qui a déjà été payé (0 pour une facture qui vient d'être créée).
+    const paidResult = await client.query(
+      `SELECT COALESCE(paid_amount, 0)::FLOAT AS paid_amount
+       FROM invoice_payment_summary
+       WHERE invoice_id = $1`,
+      [args.invoiceId],
+    );
+    let remainingToApply = Number((Number(invoice.total ?? 0) - Number(paidResult.rows[0]?.paid_amount ?? 0)).toFixed(2));
     const allocations: Array<Record<string, unknown>> = [];
 
     for (const credit of credits.rows) {
@@ -11365,7 +11386,9 @@ export class SaasService {
          RETURNING *`,
         [
           args.invoiceId,
-          String(invoice.issue_date).slice(0, 10),
+          args.onlyCreditId && String(credit.payment_date).slice(0, 10) > String(invoice.issue_date).slice(0, 10)
+            ? String(credit.payment_date).slice(0, 10)
+            : String(invoice.issue_date).slice(0, 10),
           amountApplied,
           paymentReference,
           'Paiement par crédit locataire',
@@ -11460,6 +11483,49 @@ export class SaasService {
       applied_total: allocations.reduce((sum, allocation) => sum + Number(allocation.amount_applied ?? 0), 0),
       allocations,
     };
+  }
+
+  /**
+   * Impute un crédit locataire qui vient d'être enregistré aux factures de loyer encore ouvertes
+   * du même bail (les plus anciennes d'abord). Le reliquat éventuel reste disponible pour les factures futures.
+   */
+  async applyTenantCreditToOpenInvoicesInTransaction(client: PoolClient, args: {
+    organizationId: number;
+    creditId: number;
+    leaseId: number | null;
+    tenantId: number;
+    createdBy?: number | null;
+  }) {
+    if (!args.leaseId) return { applied_total: 0, invoices: [] as number[] };
+    const open = await client.query(
+      `SELECT id
+       FROM invoices
+       WHERE organization_id = $1
+         AND lease_id = $2
+         AND tenant_id = $3
+         AND invoice_type = 'RENT'
+         AND deleted_at IS NULL
+         AND status IN ('UNPAID', 'PARTIAL')
+       ORDER BY issue_date ASC, id ASC`,
+      [args.organizationId, args.leaseId, args.tenantId],
+    );
+    let appliedTotal = 0;
+    const invoices: number[] = [];
+    for (const row of open.rows) {
+      const result = await this.applyTenantCreditsToRentInvoiceInTransaction(client, {
+        organizationId: args.organizationId,
+        invoiceId: Number(row.id),
+        leaseId: args.leaseId,
+        tenantId: args.tenantId,
+        createdBy: args.createdBy ?? null,
+        onlyCreditId: args.creditId,
+      });
+      if (result.applied_total > 0) {
+        appliedTotal += result.applied_total;
+        invoices.push(Number(row.id));
+      }
+    }
+    return { applied_total: appliedTotal, invoices };
   }
 
   async updateTenantCredit(id: number, body: Record<string, unknown>) {
