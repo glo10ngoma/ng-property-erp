@@ -11,6 +11,7 @@ import {
   calculateBillingCycleForPeriod,
   calculateInitialBillingCycle,
   calculateNextFullBillingPeriod,
+  normalizeRentPeriodEnd,
   daysInMonth as billingDaysInMonth,
   normalizeBillingFrequency,
   parseDate,
@@ -1643,7 +1644,8 @@ export class AutomationsService {
     ) {
       return this.nextTenantAlignedQuarterlyPeriod(basePeriod, lease);
     }
-    const lastEnd = this.dateOnly(lease.last_rent_period_end) ?? this.lastRentPeriodEndFromBillingFields(lease);
+    const rawLastEnd = this.dateOnly(lease.last_rent_period_end) ?? this.lastRentPeriodEndFromBillingFields(lease);
+    const lastEnd = rawLastEnd ? normalizeRentPeriodEnd(rawLastEnd) : null;
     let calculatedPeriod: { period_start: string; period_end: string; frequency_months: number } | null = null;
 
     if (lastEnd) {

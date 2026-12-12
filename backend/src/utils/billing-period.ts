@@ -64,6 +64,18 @@ export function calculateNextFullBillingPeriod(previousPeriodEnd: Date, billingF
   };
 }
 
+/**
+ * Les périodes de loyer se terminent toujours le dernier jour d'un mois. Une fin de période
+ * enregistrée la veille du dernier jour du mois (ex. 2026-11-29 au lieu de 2026-11-30) provient
+ * d'un décalage d'un jour : on la ramène à la vraie fin de mois pour que le cycle suivant reste
+ * calé sur le 1er du mois suivant. Toute autre valeur est conservée telle quelle.
+ */
+export function normalizeRentPeriodEnd(periodEnd: string): string {
+  const date = parseDate(periodEnd);
+  const monthEnd = lastDayOfMonth(date);
+  return monthEnd.getDate() - date.getDate() === 1 ? formatDate(monthEnd) : periodEnd;
+}
+
 export function countBillableDays(periodStart: Date, periodEnd: Date): number {
   const start = startOfDay(periodStart).getTime();
   const end = startOfDay(periodEnd).getTime();
