@@ -2357,3 +2357,66 @@ td.ud2-down { color: #a4343a; font-weight: 700; }
 @media print { .br2-hero { background: #fff; color: #000; border: 1px solid #ccc; } .br2-hero * { color: #000 !important; } }
 .br2 .page-header { flex-wrap: wrap; gap: 8px 12px; }
 .br2 .page-header .actions { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+
+/* ===== Refonte UI "Factures" (iv2, réutilise apt2) + modale "Nouvelle facture" ===== */
+.iv2 .apt2-filters.iv2-filters { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.iv2 .apt2-chips .iv2-chip-paid i { background: #1f7a4d; }
+.iv2 .apt2-chips .iv2-chip-partial i { background: #d9922b; }
+.iv2 .apt2-chips .iv2-chip-unpaid i { background: #6b7f8b; }
+.iv2 .apt2-chips .iv2-chip-overdue i { background: #d95a60; }
+.iv2 .apt2-hero strong { font-size: 26px; white-space: nowrap; }
+.iv2 .iv2-hero-late strong { color: #ffc9c9; }
+.iv2-s-paid td:first-child, .iv2-card.iv2-s-paid { --apt2-accent: #1f7a4d; }
+.iv2-s-partial td:first-child, .iv2-card.iv2-s-partial { --apt2-accent: #d9922b; }
+.iv2-s-unpaid td:first-child, .iv2-card.iv2-s-unpaid { --apt2-accent: #8fa4b0; }
+.iv2-s-overdue td:first-child, .iv2-card.iv2-s-overdue { --apt2-accent: #d95a60; }
+.iv2-table table { min-width: 1500px; }
+.iv2-number { color: #203845; white-space: nowrap; }
+.iv2-due { color: #c0444b; font-weight: 700; }
+.iv2-settled { color: #8aa0ad; }
+.iv2-delivery { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #eef2f5; color: #5a6d78; font-size: 11px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.iv2-d-sent { background: #e2f3ea; color: #1f7a4d; }
+.iv2-d-failed { background: #fbe3e4; color: #b13a41; }
+.iv2-d-simulated, .iv2-d-skipped { background: #fdf0dc; color: #96610f; }
+.iv2-card-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 10px; background: #f7fafb; border-radius: 8px; }
+.iv2-card-amounts > div { display: grid; gap: 2px; min-width: 0; }
+.iv2-card-amounts span { color: #637783; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.iv2-card-amounts strong { color: #203845; font-size: 16px; }
+.iv2-card-amounts .iv2-due strong { color: #c0444b; }
+.iv2-card-amounts .iv2-settled strong { color: #8aa0ad; }
+.iv2-card footer { flex-wrap: wrap; }
+@media (max-width: 1280px) { .iv2 .apt2-filters.iv2-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .iv2 .apt2-filters.iv2-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .iv2 .apt2-hero strong { font-size: 20px; } }
+
+/* Modale Nouvelle facture */
+.iv2-form { display: grid; gap: 12px; align-content: start; }
+.iv2-form > * { min-width: 0; }
+.iv2-step { background: #fff; border: 1px solid #dde5ea; border-radius: 10px; padding: 14px 16px; display: grid; gap: 12px; align-content: start; }
+.iv2-step > h4 { margin: 0; padding: 0; border: 0; background: none; display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #203845; }
+.iv2-step > h4::before { display: none; }
+.iv2-step > h4::after { content: ''; flex: 1; height: 1px; background: #e3eaee; }
+.iv2-step > h4 b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #2a4a5b; color: #fff; font-size: 12px; letter-spacing: 0; }
+.iv2-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.iv2-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.iv2-grid > label, .iv2-advanced label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.iv2-full { grid-column: 1 / -1; }
+.iv2-lease-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.iv2-lease-tiles > div { display: grid; gap: 2px; padding: 8px 10px; background: #f7fafb; border: 1px solid #e6edf1; border-radius: 8px; min-width: 0; }
+.iv2-lease-tiles span { color: #637783; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.iv2-lease-tiles strong { color: #203845; font-size: 13px; overflow-wrap: anywhere; }
+.iv2-lines-head { color: #5c6f7b; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.iv2-add-line { justify-self: start; gap: 6px; }
+.iv2-advanced { background: #f8fafb; }
+.iv2-total { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.iv2-total > div { display: grid; gap: 2px; padding: 10px 14px; background: #f7fafb; border: 1px solid #e6edf1; border-radius: 10px; }
+.iv2-total span { color: #637783; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.iv2-total strong { color: #203845; font-size: 16px; }
+.iv2-total .iv2-total-main { background: linear-gradient(135deg, #203845 0%, #2a4a5b 100%); border-color: #203845; }
+.iv2-total .iv2-total-main span { color: #b5cad4; }
+.iv2-total .iv2-total-main strong { color: #fff; font-size: 20px; }
+@media (max-width: 760px) {
+  .iv2-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iv2-lease-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iv2-total { grid-template-columns: 1fr; }
+}
+@media print { .iv2 .iv2-cards { display: none !important; } }
