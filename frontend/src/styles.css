@@ -2420,3 +2420,42 @@ td.ud2-down { color: #a4343a; font-weight: 700; }
   .iv2-total { grid-template-columns: 1fr; }
 }
 @media print { .iv2 .iv2-cards { display: none !important; } }
+
+/* ===== Refonte UI "Encaissements" (pm2, réutilise apt2 et les blocs iv2-step) ===== */
+.pm2 .apt2-filters.pm2-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.pm2 .apt2-hero strong { font-size: 26px; white-space: nowrap; }
+.pm2 .apt2-chips .pm2-chip-cash i { background: #1f7a4d; }
+.pm2 .apt2-chips .pm2-chip-bank i { background: #295d93; }
+.pm2 .apt2-chips .pm2-chip-mobile_money i { background: #d9922b; }
+.pm2-s-paid td:first-child, .pm2-card.pm2-s-paid { --apt2-accent: #1f7a4d; }
+.pm2-s-partial td:first-child, .pm2-card.pm2-s-partial { --apt2-accent: #d9922b; }
+.pm2-s-unpaid td:first-child, .pm2-card.pm2-s-unpaid { --apt2-accent: #8fa4b0; }
+.pm2-s-overdue td:first-child, .pm2-card.pm2-s-overdue { --apt2-accent: #d95a60; }
+.pm2-number { color: #203845; white-space: nowrap; }
+.pm2-method { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #eef2f5; color: #425466; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.pm2-m-cash { background: #e2f3ea; color: #1f7a4d; }
+.pm2-m-bank { background: #e3edf8; color: #295d93; }
+.pm2-m-mobile_money { background: #fdf0dc; color: #96610f; }
+.pm2-card .apt2-unit strong { font-size: 20px; }
+.pm2-card footer { flex-wrap: wrap; }
+@media (max-width: 1280px) { .pm2 .apt2-filters.pm2-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .pm2 .apt2-filters.pm2-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pm2 .apt2-hero strong { font-size: 20px; } }
+
+.pm2-form { display: grid; gap: 12px; align-content: start; }
+.pm2-form > * { min-width: 0; }
+.pm2-form > button[type="submit"] { justify-self: end; }
+.pm2-form .iv2-span-2 { grid-column: span 2; }
+.pm2-form .iv2-span-3 { grid-column: span 3; }
+.pm2-invoice-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pm2-invoice-tiles > div { display: grid; gap: 2px; padding: 8px 10px; background: #f7fafb; border: 1px solid #e6edf1; border-radius: 8px; min-width: 0; }
+.pm2-invoice-tiles span { color: #637783; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.pm2-invoice-tiles strong { color: #203845; font-size: 14px; overflow-wrap: anywhere; }
+.pm2-invoice-tiles .pm2-tile-due strong { color: #c0444b; }
+.iv2-total.pm2-total { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pm2-form textarea { min-height: 54px; }
+@media (max-width: 760px) {
+  .pm2-invoice-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iv2-total.pm2-total { grid-template-columns: 1fr 1fr; }
+  .pm2-form .iv2-span-2, .pm2-form .iv2-span-3 { grid-column: span 2; }
+}
+@media print { .pm2 .pm2-cards { display: none !important; } }

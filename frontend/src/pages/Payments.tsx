@@ -1,4 +1,4 @@
-import { ChevronRight, FileSpreadsheet, Filter, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, FileSpreadsheet, LayoutGrid, Pencil, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, exportXlsxWorkbook, includesText, money, paymentMethodLabel, shortDate } from '../api';
@@ -95,6 +95,9 @@ export function Payments() {
     reference: '',
   });
   const [success, setSuccess] = useState('');
+  const [view, setView] = useState<'table' | 'cards'>(() => {
+    try { return window.localStorage.getItem('payments.view') === 'cards' ? 'cards' : 'table'; } catch { return 'table'; }
+  });
   const [deleteTarget, setDeleteTarget] = useState<Payment | null>(null);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(null);
   const [exchangeRate, setExchangeRate] = useState<ExchangeRate | null>(null);
@@ -224,77 +227,97 @@ export function Payments() {
     }));
   }
 
-  const quickStats = [
-    ['Total encaissements', totals.total],
-    ['Encaissements aujourd\'hui', totals.today],
-    ['Ce mois', totals.month],
-    ['Espèces', totals.cash],
-    ['Banque', totals.bank],
-    ['Mobile Money', totals.mobile],
-    ['Encaissements partiels', totals.partial],
-    ['Total encaissé', money(totals.collected)],
-  ] as const;
+  const emptyFilters = { month: '', year: '', payment_method: '', tenant: '', status: '', invoice: '', start: '', end: '', min: '', max: '', receipt: '', reference: '' };
+  const activeFilterCount = Object.values(filters).filter(Boolean).length + (query ? 1 : 0);
+  const methodChips: Array<{ value: string; label: string; count: number }> = [
+    { value: 'CASH', label: 'Espèces', count: totals.cash },
+    { value: 'BANK', label: 'Banque', count: totals.bank },
+    { value: 'MOBILE_MONEY', label: 'Mobile Money', count: totals.mobile },
+  ];
+  const changeView = (next: 'table' | 'cards') => {
+    setView(next);
+    try { window.localStorage.setItem('payments.view', next); } catch { /* stockage indisponible */ }
+  };
+  const rowActions = (payment: Payment) => (
+    <div className="row-actions">
+      <button type="button" className="icon-btn" title="Voir" onClick={(event) => { event.stopPropagation(); navigate(`/payments/${payment.id}`); }}><ChevronRight size={16} /></button>
+      {can('payments.update') && <button type="button" className="icon-btn" title="Modifier" onClick={(event) => { event.stopPropagation(); navigate(`/payments/${payment.id}?edit=1`); }}><Pencil size={16} /></button>}
+      {can('payments.delete') && <button type="button" className="icon-btn danger" title="Supprimer" onClick={(event) => { event.stopPropagation(); setDeleteTarget(payment); }}><Trash2 size={16} /></button>}
+    </div>
+  );
 
   return (
-    <section>
+    <section className="apt2 pm2" data-view={view}>
       <PageHeader title={paymentsBranding.modulePlural} action={can('payments.create') ? <button onClick={() => { bankAccounts.reload(); setOpen(true); refreshExchangeRate(); }}><Plus size={16} />{paymentsBranding.newActionLabel}</button> : undefined} />
       <SuccessMessage message={success} />
       {paymentsError ? <div className="error-banner">{paymentsError}</div> : null}
 
-      <div className="summary-band">
-        {quickStats.map(([label, value]) => (
-          <div key={label} className="summary-item">
-            <span>{label}</span>
-            <strong>{String(value)}</strong>
-          </div>
-        ))}
+      <div className="apt2-hero">
+        <div><span>Total {paymentsBranding.modulePlural.toLowerCase()}</span><strong>{totals.total}</strong><small>{totals.partial} sur facture partielle</small></div>
+        <div><span>Total encaissé</span><strong>{Number(totals.collected).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}<em> USD</em></strong></div>
+        <div><span>Ce mois</span><strong>{totals.month}</strong><small>paiement{totals.month > 1 ? 's' : ''} enregistré{totals.month > 1 ? 's' : ''}</small></div>
+        <div><span>Aujourd'hui</span><strong>{totals.today}</strong><small>paiement{totals.today > 1 ? 's' : ''}</small></div>
+        <div><span>Espèces · banque · mobile</span><strong>{totals.cash}<em> / {totals.bank} / {totals.mobile}</em></strong></div>
       </div>
 
-      <div className="table-toolbar">
-        <div className="toolbar-main">
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher" />
+      <div className="apt2-bar">
+        <div className="apt2-search">
+          <Search size={16} />
+          <input aria-label="Rechercher" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un paiement, une facture, un locataire…" />
+          {query && <button type="button" className="apt2-clear" title="Effacer la recherche" onClick={() => setQuery('')}><X size={14} /></button>}
         </div>
-        <div className="toolbar-actions">
-          <button type="button" className="secondary" onClick={() => setFilters({ month: '', year: '', payment_method: '', tenant: '', status: '', invoice: '', start: '', end: '', min: '', max: '', receipt: '', reference: '' })}>Réinitialiser</button>
+        <div className="apt2-bar-actions">
+          <div className="apt2-view-toggle" role="group" aria-label="Mode d'affichage">
+            <button type="button" className={view === 'table' ? 'is-active' : ''} onClick={() => changeView('table')} title="Vue tableau"><Rows3 size={15} />Tableau</button>
+            <button type="button" className={view === 'cards' ? 'is-active' : ''} onClick={() => changeView('cards')} title="Vue cartes"><LayoutGrid size={15} />Cartes</button>
+          </div>
           <button type="button" className="secondary" onClick={() => exportXlsxWorkbook(`${paymentsBranding.modulePlural}.xlsx`, [{ name: paymentsBranding.modulePlural, rows: exportRows() }])}><FileSpreadsheet size={16} />Exporter</button>
         </div>
       </div>
 
-      <details className="detail-section" open>
-        <summary><Filter size={16} />Filtres avancés</summary>
-        <div className="quick-form compact-grid">
-          <input type="number" min="1" max="12" placeholder="Mois" value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })} />
-          <input type="number" min="2000" max="2100" placeholder="Année" value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value })} />
-          <select value={filters.payment_method} onChange={(event) => setFilters({ ...filters, payment_method: event.target.value })}>
-            <option value="">Mode de paiement</option>
-            {paymentMethods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+      <div className="apt2-chips" role="group" aria-label="Filtrer par mode de paiement">
+        <button type="button" className={!filters.payment_method ? 'is-active' : ''} onClick={() => setFilters({ ...filters, payment_method: '' })}>Tous <b>{totals.total}</b></button>
+        {methodChips.map((chip) => (
+          <button key={chip.value} type="button" className={`pm2-chip-${chip.value.toLowerCase()} ${filters.payment_method === chip.value ? 'is-active' : ''}`} onClick={() => setFilters({ ...filters, payment_method: filters.payment_method === chip.value ? '' : chip.value })}>
+            <i />{chip.label} <b>{chip.count}</b>
+          </button>
+        ))}
+      </div>
+
+      <div className="apt2-filters pm2-filters" aria-label="Filtres des paiements">
+        <label><span>Mois</span><input type="number" min="1" max="12" placeholder="Mois" value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })} /></label>
+        <label><span>Année</span><input type="number" min="2000" max="2100" placeholder="Année" value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value })} /></label>
+        <label><span>Locataire</span>
           <select value={filters.tenant} onChange={(event) => setFilters({ ...filters, tenant: event.target.value })}>
-            <option value="">Locataire</option>
+            <option value="">Tous</option>
             {Array.from(new Set(invoices.data.map((invoice) => invoice.tenant_name).filter(Boolean))).map((tenant) => (
               <option key={tenant} value={tenant}>{tenant}</option>
             ))}
           </select>
+        </label>
+        <label><span>Statut</span>
           <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}>
-            <option value="">Statut</option>
+            <option value="">Tous</option>
             <option value="PAID">Payée</option>
             <option value="PARTIAL">Paiement partiel</option>
             <option value="UNPAID">Non payée</option>
           </select>
-          <input placeholder="Facture" value={filters.invoice} onChange={(event) => setFilters({ ...filters, invoice: event.target.value })} />
-        <button type="button" className="secondary" onClick={() => setFilters({ ...filters, month: '', year: '', payment_method: '', tenant: '', status: '', invoice: '', start: '', end: '', min: '', max: '', receipt: '', reference: '' })}>Réinitialiser</button>
-        </div>
-        <div className="quick-form compact-grid advanced-grid">
-          <input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, start: event.target.value })} />
-          <input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, end: event.target.value })} />
-          <input type="number" placeholder="Montant min." value={filters.min} onChange={(event) => setFilters({ ...filters, min: event.target.value })} />
-          <input type="number" placeholder="Montant max." value={filters.max} onChange={(event) => setFilters({ ...filters, max: event.target.value })} />
-          <input placeholder="Reçu" value={filters.receipt} onChange={(event) => setFilters({ ...filters, receipt: event.target.value })} />
-          <input placeholder="Référence" value={filters.reference} onChange={(event) => setFilters({ ...filters, reference: event.target.value })} />
-        </div>
-      </details>
+        </label>
+        <label><span>Facture</span><input placeholder="Facture" value={filters.invoice} onChange={(event) => setFilters({ ...filters, invoice: event.target.value })} /></label>
+        <label><span>Reçu</span><input placeholder="Reçu" value={filters.receipt} onChange={(event) => setFilters({ ...filters, receipt: event.target.value })} /></label>
+        <label><span>Du</span><input type="date" value={filters.start} onChange={(event) => setFilters({ ...filters, start: event.target.value })} /></label>
+        <label><span>Au</span><input type="date" value={filters.end} onChange={(event) => setFilters({ ...filters, end: event.target.value })} /></label>
+        <label><span>Montant min.</span><input type="number" placeholder="Montant min." value={filters.min} onChange={(event) => setFilters({ ...filters, min: event.target.value })} /></label>
+        <label><span>Montant max.</span><input type="number" placeholder="Montant max." value={filters.max} onChange={(event) => setFilters({ ...filters, max: event.target.value })} /></label>
+        <label><span>Référence</span><input placeholder="Référence" value={filters.reference} onChange={(event) => setFilters({ ...filters, reference: event.target.value })} /></label>
+      </div>
 
-      <div className="table-wrap">
+      <div className="apt2-count">
+        <span><strong>{filtered.length}</strong> paiement{filtered.length > 1 ? 's' : ''}{filtered.length !== payments.length ? ` sur ${payments.length}` : ''}</span>
+        {activeFilterCount > 0 && <button type="button" className="apt2-reset" onClick={() => { setQuery(''); setFilters(emptyFilters); }}><X size={13} />Réinitialiser les filtres</button>}
+      </div>
+
+      <div className="table-wrap apt2-table pm2-table">
         <table>
           <thead>
             <tr>
@@ -313,22 +336,16 @@ export function Payments() {
             {filtered.map((payment) => {
               const status = payment.status ?? payment.invoice_status ?? 'PAID';
               return (
-                <tr key={payment.id} className="clickable-row" onClick={() => navigate(`/payments/${payment.id}`)}>
-                  <td>{payment.invoice_number}</td>
+                <tr key={payment.id} className={`clickable-row apt2-row pm2-s-${String(status).toLowerCase()}`} onClick={() => navigate(`/payments/${payment.id}`)}>
+                  <td><strong className="pm2-number">{payment.invoice_number}</strong></td>
                   <td>{payment.tenant_name}</td>
                   <td>{payment.unit_number ?? '-'}</td>
                   <td>{shortDate(payment.payment_date)}</td>
-                  <td className="right">{money(payment.amount)}</td>
-                  <td>{paymentMethodLabel(payment.payment_method)}</td>
+                  <td className="right"><strong>{money(payment.amount)}</strong></td>
+                  <td><span className={`pm2-method pm2-m-${String(payment.payment_method).toLowerCase()}`}>{paymentMethodLabel(payment.payment_method)}</span></td>
                   <td>{paymentReference(payment)}</td>
                   <td><span className={`badge ${String(status).toLowerCase()}`}>{statusLabel(status)}</span></td>
-                  <td>
-                    <div className="row-actions">
-                      <button type="button" className="icon-btn" title="Voir" onClick={(event) => { event.stopPropagation(); navigate(`/payments/${payment.id}`); }}><ChevronRight size={16} /></button>
-                      {can('payments.update') && <button type="button" className="icon-btn" title="Modifier" onClick={(event) => { event.stopPropagation(); navigate(`/payments/${payment.id}?edit=1`); }}><Pencil size={16} /></button>}
-                      {can('payments.delete') && <button type="button" className="icon-btn danger" title="Supprimer" onClick={(event) => { event.stopPropagation(); setDeleteTarget(payment); }}><Trash2 size={16} /></button>}
-                    </div>
-                  </td>
+                  <td>{rowActions(payment)}</td>
                 </tr>
               );
             })}
@@ -338,6 +355,26 @@ export function Payments() {
         {!paymentsLoading && !paymentsError && !payments.length ? (
           <EmptyState title={paymentsBranding.emptyStateTitle} message={paymentsBranding.emptyStateDescription} />
         ) : null}
+      </div>
+
+      <div className="apt2-cards pm2-cards">
+        {filtered.map((payment) => {
+          const status = payment.status ?? payment.invoice_status ?? 'PAID';
+          return (
+            <article key={payment.id} className={`apt2-card pm2-card pm2-s-${String(status).toLowerCase()}`} onClick={() => navigate(`/payments/${payment.id}`)}>
+              <header>
+                <div className="apt2-unit"><strong>{money(payment.amount)}</strong><small>{shortDate(payment.payment_date)} · {payment.invoice_number}</small></div>
+                <span className={`badge ${String(status).toLowerCase()}`}>{statusLabel(status)}</span>
+              </header>
+              <div className="apt2-card-tenant"><strong>{payment.tenant_name || '—'}</strong><small>{payment.unit_number ? `Appartement ${payment.unit_number}` : '—'}</small></div>
+              <footer>
+                <span className="apt2-card-end"><span className={`pm2-method pm2-m-${String(payment.payment_method).toLowerCase()}`}>{paymentMethodLabel(payment.payment_method)}</span>{paymentReference(payment) !== '—' && <span className="apt2-muted">{paymentReference(payment)}</span>}</span>
+                <span className="apt2-actions" onClick={(event) => event.stopPropagation()}>{rowActions(payment)}</span>
+              </footer>
+            </article>
+          );
+        })}
+        {!filtered.length && !paymentsLoading && payments.length > 0 && <div className="apt2-cards-empty"><EmptyState /></div>}
       </div>
 
       {open && (
@@ -562,7 +599,7 @@ function PaymentModal({
   return (
     <Modal title={paymentsBranding.newActionLabel} onClose={onClose}>
       <form
-        className="form-grid payment-modal"
+        className="pm2-form"
         onSubmit={async (event) => {
           event.preventDefault();
           const nextError = paymentValidationError({
@@ -592,10 +629,10 @@ function PaymentModal({
           }
         }}
       >
-        <div className="detail-section compact-modal-section">
-          <summary>Informations paiement</summary>
-          <div className="lease-section-grid">
-            <label>
+        <section className="iv2-step">
+          <h4><b>1</b>Facture à encaisser</h4>
+          <div className="iv2-grid">
+            <label className="iv2-full">
               Facture
               <select
                 name="invoice_id"
@@ -611,6 +648,8 @@ function PaymentModal({
                 ))}
               </select>
             </label>
+          </div>
+          <div className="iv2-grid iv2-grid-4">
             <label>
               Locataire
               <input value={tenantDisplay} readOnly className="locked-field" />
@@ -629,21 +668,18 @@ function PaymentModal({
             </label>
           </div>
           {selectedInvoice && (
-            <div className="payment-summary-strip">
-              <span>{selectedInvoice.invoice_number}</span>
-              <span>{invoiceTenantLabel(selectedInvoice)}</span>
-              <span>{selectedInvoice.building_name ?? contextFallback}</span>
-              <span>{selectedInvoice.unit_number ?? '-'}</span>
-              <span>Facture : <strong>{money(selectedInvoice.total)}</strong></span>
-              <span>Payé : <strong>{money(selectedInvoice.paid_amount ?? Math.max(0, Number(selectedInvoice.total) - Number(selectedInvoice.remaining_amount)))}</strong></span>
-              <span>Reste : <strong>{money(remaining)}</strong></span>
+            <div className="pm2-invoice-tiles">
+              <div><span>Facture</span><strong>{selectedInvoice.invoice_number}</strong></div>
+              <div><span>Montant facture</span><strong>{money(selectedInvoice.total)}</strong></div>
+              <div><span>Déjà payé</span><strong>{money(selectedInvoice.paid_amount ?? Math.max(0, Number(selectedInvoice.total) - Number(selectedInvoice.remaining_amount)))}</strong></div>
+              <div className="pm2-tile-due"><span>Reste dû</span><strong>{money(remaining)}</strong></div>
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="detail-section compact-modal-section">
-          <summary>Paiement</summary>
-          <div className="lease-section-grid">
+        <section className="iv2-step">
+          <h4><b>2</b>Paiement</h4>
+          <div className="iv2-grid iv2-grid-4">
             <label>
               Mode de règlement
               <select
@@ -672,11 +708,6 @@ function PaymentModal({
             </label>
             <label>Reste dû<input value={selectedInvoice ? money(remaining) : contextPlaceholder} readOnly className="locked-field" /></label>
             <label>Date<input name="payment_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
-            <label>Montant USD<input name="amount_usd" type="number" step="0.01" min="0" value={paymentCurrency === 'CDF' ? '0' : usdAmount} onChange={(event) => setUsdAmount(event.target.value)} disabled={paymentCurrency === 'CDF'} /></label>
-            <label>Montant CDF<input name="amount_cdf" type="number" step="1" min="0" value={paymentCurrency === 'USD' ? '' : cdfAmount} onChange={(event) => setCdfAmount(event.target.value)} disabled={paymentCurrency === 'USD'} /></label>
-            <label>Taux appliqué<input name="exchange_rate_used" type="number" step="0.000001" min="0" value={rateInput} onChange={(event) => setRateInput(event.target.value)} className={paymentCurrency === 'USD' ? 'locked-field' : ''} readOnly={paymentCurrency === 'USD'} /></label>
-            <label>Équivalent USD du CDF<input value={cdfEquivalentUsd.toFixed(2)} readOnly className="locked-field" /></label>
-            <label>Total équivalent USD<input name="amount" type="number" value={totalEquivalentUsd || usdAmount || cdfEquivalentUsd || ''} readOnly className="locked-field" /></label>
             <label>Mode de paiement
               <select name="payment_method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as 'CASH' | 'BANK' | 'MOBILE_MONEY')}>
                 <option value="CASH">Espèces</option>
@@ -684,8 +715,13 @@ function PaymentModal({
                 <option value="MOBILE_MONEY">Mobile Money</option>
               </select>
             </label>
+            <label>Montant USD<input name="amount_usd" type="number" step="0.01" min="0" value={paymentCurrency === 'CDF' ? '0' : usdAmount} onChange={(event) => setUsdAmount(event.target.value)} disabled={paymentCurrency === 'CDF'} /></label>
+            <label>Montant CDF<input name="amount_cdf" type="number" step="1" min="0" value={paymentCurrency === 'USD' ? '' : cdfAmount} onChange={(event) => setCdfAmount(event.target.value)} disabled={paymentCurrency === 'USD'} /></label>
+            <label>Taux appliqué<input name="exchange_rate_used" type="number" step="0.000001" min="0" value={rateInput} onChange={(event) => setRateInput(event.target.value)} className={paymentCurrency === 'USD' ? 'locked-field' : ''} readOnly={paymentCurrency === 'USD'} /></label>
+            <label>Équivalent USD du CDF<input value={cdfEquivalentUsd.toFixed(2)} readOnly className="locked-field" /></label>
+            <label>Total équivalent USD<input name="amount" type="number" value={totalEquivalentUsd || usdAmount || cdfEquivalentUsd || ''} readOnly className="locked-field" /></label>
             {paymentMethod === 'BANK' ? (
-              <label>
+              <label className="iv2-span-2">
                 Compte bancaire de destination *
                 <select
                   name="bank_account_id"
@@ -704,29 +740,29 @@ function PaymentModal({
                 {compatibleBankAccounts.length === 0 && <small role="alert">Aucun compte bancaire actif en {paymentCurrency} disponible. Vérifiez la configuration des comptes bancaires.</small>}
               </label>
             ) : null}
-            <label>Référence<input name="reference" placeholder="Référence" /></label>
+            <label className={paymentMethod === 'BANK' ? 'iv2-span-2' : 'iv2-span-3'}>Référence<input name="reference" placeholder="Référence" /></label>
             <input type="hidden" name="payment_currency" value={paymentCurrency} />
             <input type="hidden" name="exchange_rate_date" value={exchangeRate?.effectiveDate ?? new Date().toISOString().slice(0, 10)} />
           </div>
-          <div className="payment-summary-strip">
-            <span>USD reçu: <strong>{Number(usdAmount || 0).toFixed(2)}</strong></span>
-            <span>CDF reçu: <strong>{Number(cdfAmount || 0).toLocaleString('fr-FR')}</strong></span>
-            <span>Taux: <strong>{rate ? `1 USD = ${rate.toLocaleString('fr-FR')} CDF` : 'Non disponible'}</strong></span>
-            <span>Total: <strong>{totalEquivalentUsd.toFixed(2)} USD</strong></span>
-            <span>Reste: <strong>{Math.max(remaining - totalEquivalentUsd, 0).toFixed(2)} USD</strong></span>
+          <div className="iv2-total pm2-total">
+            <div><span>USD reçu</span><strong>{Number(usdAmount || 0).toFixed(2)}</strong></div>
+            <div><span>CDF reçu</span><strong>{Number(cdfAmount || 0).toLocaleString('fr-FR')}</strong></div>
+            <div><span>Taux</span><strong>{rate ? `1 USD = ${rate.toLocaleString('fr-FR')} CDF` : 'Non disponible'}</strong></div>
+            <div className="iv2-total-main"><span>Total encaissé</span><strong>{totalEquivalentUsd.toFixed(2)} USD</strong></div>
+            <div><span>Reste après paiement</span><strong>{Math.max(remaining - totalEquivalentUsd, 0).toFixed(2)} USD</strong></div>
           </div>
           {(error || validationError) ? <div className="error-message">{error || validationError}</div> : null}
-        </div>
+        </section>
 
-        <div className="detail-section compact-modal-section">
-          <summary>Informations complémentaires</summary>
-          <div className="lease-section-grid">
+        <section className="iv2-step">
+          <h4><b>3</b>Informations complémentaires</h4>
+          <div className="iv2-grid iv2-grid-4">
             <label>Banque émettrice / payeur<input name="payer_name" placeholder="Banque émettrice / payeur (facultatif)" /></label>
             <label>Numéro transaction<input name="transaction_number" placeholder="Numéro transaction" /></label>
             <label>Chèque<input name="check_number" placeholder="Chèque" /></label>
             <label>Observations<textarea name="notes" rows={2} placeholder="Observations" /></label>
           </div>
-        </div>
+        </section>
 
         <button type="submit" disabled={submitting || Boolean(validationError)}>
           {submitting ? 'Enregistrement...' : 'Enregistrer'}
