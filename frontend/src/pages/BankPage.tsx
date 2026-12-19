@@ -1,4 +1,4 @@
-import { Eye, Pencil, Plus, RefreshCcw, Search, X } from 'lucide-react';
+import { Eye, LayoutGrid, Pencil, Plus, RefreshCcw, Rows3, Search, X } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, type NavigateFunction } from 'react-router-dom';
@@ -151,6 +151,9 @@ export function BankPage() {
   const [treasuryTransferPreset, setTreasuryTransferPreset] = useState<TreasuryTransferPreset | null>(null);
   const [transactionDetailOpen, setTransactionDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'accounts' | 'transactions'>('accounts');
+  const [view, setView] = useState<'table' | 'cards'>(() => {
+    try { return window.localStorage.getItem('bank.view') === 'cards' ? 'cards' : 'table'; } catch { return 'table'; }
+  });
   const [selectedAccount, setSelectedAccount] = useState<BankAccount | null>(null);
   const [selectedTransaction, setSelectedTransaction] = useState<BankTransaction | null>(null);
   const [filters, setFilters] = useState({
@@ -368,8 +371,32 @@ export function BankPage() {
     );
   }
 
+  const changeView = (next: 'table' | 'cards') => {
+    setView(next);
+    try { window.localStorage.setItem('bank.view', next); } catch { /* stockage indisponible */ }
+  };
+  const hasActiveFilters = Object.values(filters).some(Boolean);
+  const filterActions = (
+    <div className="bk2-filter-actions">
+      <button type="button" className="secondary" onClick={resetFilters}>Réinitialiser</button>
+      <button type="button" onClick={() => void load()}>Filtrer</button>
+    </div>
+  );
+  const accountActions = (account: BankAccount) => (
+    <div className="row-actions" onClick={(event) => event.stopPropagation()}>
+      <button type="button" className="icon-btn" title="Détail" onClick={() => navigate(`/bank/accounts/${account.id}`)}>
+        <Eye size={16} />
+      </button>
+      {can('bank_accounts.update') ? (
+        <button type="button" className="icon-btn" title="Modifier" onClick={() => openEdit(account)}>
+          <Pencil size={16} />
+        </button>
+      ) : null}
+    </div>
+  );
+
   return (
-    <section>
+    <section className="apt2 bk2" data-view={view}>
       <PageHeader
         title="Banque"
         action={(
@@ -417,125 +444,149 @@ export function BankPage() {
       {expenseCategories.error ? <div className="error-message">{expenseCategories.error}</div> : null}
       {error ? <div className="error-message">{error}</div> : null}
 
-      <div className="mini-stats bank-kpis">
-        <div className="mini-stat"><span>Total banques USD</span><strong>{money(dashboard?.totals.usd ?? 0)} $US</strong></div>
-        <div className="mini-stat"><span>Total banques CDF</span><strong>{Number(dashboard?.totals.cdf ?? 0).toLocaleString('fr-FR')} CDF</strong></div>
-        <div className="mini-stat"><span>Entrées de la période</span><strong>{money(dashboard?.totals.period_in_usd ?? 0)} $US</strong><small>{Number(dashboard?.totals.period_in_cdf ?? 0).toLocaleString('fr-FR')} CDF</small></div>
-        <div className="mini-stat"><span>Sorties de la période</span><strong>{money(dashboard?.totals.period_out_usd ?? 0)} $US</strong><small>{Number(dashboard?.totals.period_out_cdf ?? 0).toLocaleString('fr-FR')} CDF</small></div>
-        <div className="mini-stat"><span>Comptes actifs</span><strong>{dashboard?.totals.active_accounts ?? 0}</strong></div>
+      <div className="apt2-hero">
+        <div><span>Total banques USD</span><strong>{money(dashboard?.totals.usd ?? 0)}</strong></div>
+        <div><span>Total banques CDF</span><strong>{Number(dashboard?.totals.cdf ?? 0).toLocaleString('fr-FR')}<em> CDF</em></strong></div>
+        <div className="bk2-hero-in"><span>Entrées de la période</span><strong>{money(dashboard?.totals.period_in_usd ?? 0)}</strong><small>{Number(dashboard?.totals.period_in_cdf ?? 0).toLocaleString('fr-FR')} CDF</small></div>
+        <div className="bk2-hero-out"><span>Sorties de la période</span><strong>{money(dashboard?.totals.period_out_usd ?? 0)}</strong><small>{Number(dashboard?.totals.period_out_cdf ?? 0).toLocaleString('fr-FR')} CDF</small></div>
+        <div><span>Comptes actifs</span><strong>{dashboard?.totals.active_accounts ?? 0}</strong></div>
       </div>
-      <div className="tabs compact-tabs bank-tabs" role="tablist" aria-label="Navigation Banque">
-        <button type="button" role="tab" aria-selected={activeTab === 'accounts'} className={activeTab === 'accounts' ? 'active' : ''} onClick={() => setActiveTab('accounts')}>
-          Comptes bancaires
-        </button>
-        <button type="button" role="tab" aria-selected={activeTab === 'transactions'} className={activeTab === 'transactions' ? 'active' : ''} onClick={() => setActiveTab('transactions')}>
-          Registre bancaire
-        </button>
+
+      <div className="bk2-subbar">
+        <div className="bk2-tabs" role="tablist" aria-label="Navigation Banque">
+          <button type="button" role="tab" aria-selected={activeTab === 'accounts'} className={activeTab === 'accounts' ? 'is-active' : ''} onClick={() => setActiveTab('accounts')}>
+            Comptes bancaires <b>{accounts.length}</b>
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'transactions'} className={activeTab === 'transactions' ? 'is-active' : ''} onClick={() => setActiveTab('transactions')}>
+            Registre bancaire <b>{transactions.length}</b>
+          </button>
+        </div>
+        <div className="apt2-view-toggle" role="group" aria-label="Mode d'affichage">
+          <button type="button" className={view === 'table' ? 'is-active' : ''} onClick={() => changeView('table')} title="Vue tableau"><Rows3 size={15} />Tableau</button>
+          <button type="button" className={view === 'cards' ? 'is-active' : ''} onClick={() => changeView('cards')} title="Vue cartes"><LayoutGrid size={15} />Cartes</button>
+        </div>
       </div>
 
       {activeTab === 'accounts' ? (
         <>
-          <div className="bank-toolbar">
-            <div className="bank-toolbar-search">
-              <Search size={16} />
-              <input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Rechercher une banque, un compte ou une transaction..." />
-            </div>
-            <div className="bank-toolbar-grid bank-toolbar-grid-accounts">
+          <div className="apt2-search bk2-search">
+            <Search size={16} />
+            <input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Rechercher une banque, un compte ou une transaction..." />
+            {filters.search && <button type="button" className="apt2-clear" title="Effacer la recherche" onClick={() => setFilters((current) => ({ ...current, search: '' }))}><X size={14} /></button>}
+          </div>
+          <div className="apt2-filters bk2-filters bk2-filters-accounts">
+            <label><span>Banque</span>
               <select value={filters.bank_name} onChange={(event) => setFilters((current) => ({ ...current, bank_name: event.target.value }))}>
                 <option value="">Toutes les banques</option>
                 {bankOptions.map((bankName) => <option key={bankName} value={bankName}>{bankName}</option>)}
               </select>
+            </label>
+            <label><span>Devise</span>
               <select value={filters.currency} onChange={(event) => setFilters((current) => ({ ...current, currency: event.target.value }))}>
-                <option value="">Toutes les devises</option>
+                <option value="">Toutes</option>
                 <option value="USD">USD</option>
                 <option value="CDF">CDF</option>
               </select>
+            </label>
+            <label><span>Statut</span>
               <select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}>
-                <option value="">Tous les statuts</option>
+                <option value="">Tous</option>
                 <option value="ACTIVE">Actif</option>
                 <option value="INACTIVE">Inactif</option>
                 <option value="ARCHIVED">Archivé</option>
               </select>
-              <div className="bank-toolbar-actions">
-                <button type="button" className="secondary" onClick={resetFilters}>Réinitialiser</button>
-                <button type="button" className="secondary" onClick={() => void load()}>Filtrer</button>
-              </div>
-            </div>
+            </label>
+            {filterActions}
           </div>
 
-          <div className="detail-section">
-            <h4>Comptes bancaires</h4>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Banque</th>
-                    <th>Compte</th>
-                    <th>Numéro</th>
-                    <th>Devise</th>
-                    <th className="right">Solde courant</th>
-                    <th>Statut</th>
-                    <th>Actions</th>
+          <div className="apt2-count">
+            <span><strong>{accounts.length}</strong> compte{accounts.length > 1 ? 's' : ''} bancaire{accounts.length > 1 ? 's' : ''}</span>
+            {hasActiveFilters && <button type="button" className="apt2-reset" onClick={resetFilters}><X size={13} />Réinitialiser les filtres</button>}
+          </div>
+
+          <div className="table-wrap apt2-table bk2-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Banque</th>
+                  <th>Compte</th>
+                  <th>Numéro</th>
+                  <th>Devise</th>
+                  <th className="right">Solde courant</th>
+                  <th>Statut</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((account) => (
+                  <tr key={account.id} className={`apt2-row bk2-st-${String(account.status).toLowerCase()}`}>
+                    <td><strong>{account.bank_name}</strong></td>
+                    <td>
+                      <div className="bank-account-cell">
+                        <strong>{account.account_name}</strong>
+                        <small>{accountTypeLabel(account.account_type)}</small>
+                      </div>
+                    </td>
+                    <td>{maskAccountNumber(account.account_number)}</td>
+                    <td><span className="bk2-cur">{account.currency}</span></td>
+                    <td className="right"><strong>{formatBankMoney(account.current_balance ?? 0, account.currency)}</strong></td>
+                    <td><span className={`badge ${statusBadgeClass(account.status)}`}>{accountStatusLabel(account.status)}</span></td>
+                    <td>{accountActions(account)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {accounts.map((account) => (
-                    <tr key={account.id}>
-                      <td>{account.bank_name}</td>
-                      <td>
-                        <div className="bank-account-cell">
-                          <strong>{account.account_name}</strong>
-                          <small>{accountTypeLabel(account.account_type)}</small>
-                        </div>
-                      </td>
-                      <td>{maskAccountNumber(account.account_number)}</td>
-                      <td>{account.currency}</td>
-                      <td className="right">{formatBankMoney(account.current_balance ?? 0, account.currency)}</td>
-                      <td><span className={`badge ${statusBadgeClass(account.status)}`}>{accountStatusLabel(account.status)}</span></td>
-                      <td>
-                        <div className="row-actions">
-                          <button type="button" className="icon-btn" title="Détail" onClick={() => navigate(`/bank/accounts/${account.id}`)}>
-                            <Eye size={16} />
-                          </button>
-                          {can('bank_accounts.update') ? (
-                            <button type="button" className="icon-btn" title="Modifier" onClick={() => openEdit(account)}>
-                              <Pencil size={16} />
-                            </button>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!accounts.length ? <EmptyState title="Aucun compte bancaire" message="Créez le premier compte bancaire pour initialiser le registre." /> : null}
-            </div>
+                ))}
+              </tbody>
+            </table>
+            {!accounts.length ? <EmptyState title="Aucun compte bancaire" message="Créez le premier compte bancaire pour initialiser le registre." /> : null}
+          </div>
+
+          <div className="apt2-cards bk2-cards">
+            {accounts.map((account) => (
+              <article key={account.id} className={`apt2-card bk2-card bk2-st-${String(account.status).toLowerCase()}`} onClick={() => navigate(`/bank/accounts/${account.id}`)}>
+                <header>
+                  <div className="apt2-unit"><strong>{account.bank_name}</strong><small>{account.account_name} · {accountTypeLabel(account.account_type)}</small></div>
+                  <span className={`badge ${statusBadgeClass(account.status)}`}>{accountStatusLabel(account.status)}</span>
+                </header>
+                <div className="bk2-balance"><span>Solde courant</span><strong>{formatBankMoney(account.current_balance ?? 0, account.currency)}</strong></div>
+                <footer>
+                  <span className="apt2-muted">{maskAccountNumber(account.account_number)} · <span className="bk2-cur">{account.currency}</span></span>
+                  {accountActions(account)}
+                </footer>
+              </article>
+            ))}
+            {!accounts.length ? <div className="apt2-cards-empty"><EmptyState title="Aucun compte bancaire" message="Créez le premier compte bancaire pour initialiser le registre." /></div> : null}
           </div>
         </>
       ) : (
         <>
-          <div className="bank-toolbar">
-            <div className="bank-toolbar-search bank-toolbar-search-transaction">
-              <Search size={16} />
-              <input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Rechercher une banque, un compte ou une transaction..." />
-            </div>
-            <div className="bank-toolbar-grid bank-toolbar-grid-transactions">
+          <div className="apt2-search bk2-search">
+            <Search size={16} />
+            <input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Rechercher une banque, un compte ou une transaction..." />
+            {filters.search && <button type="button" className="apt2-clear" title="Effacer la recherche" onClick={() => setFilters((current) => ({ ...current, search: '' }))}><X size={14} /></button>}
+          </div>
+          <div className="apt2-filters bk2-filters bk2-filters-transactions">
+            <label><span>Compte</span>
               <select value={filters.bank_account_id} onChange={(event) => setFilters((current) => ({ ...current, bank_account_id: event.target.value }))}>
                 <option value="">Tous les comptes</option>
                 {accountOptions.map((account) => <option key={account.id} value={account.id}>{account.label}</option>)}
               </select>
-              <input type="date" value={filters.start} onChange={(event) => setFilters((current) => ({ ...current, start: event.target.value }))} />
-              <input type="date" value={filters.end} onChange={(event) => setFilters((current) => ({ ...current, end: event.target.value }))} />
+            </label>
+            <label><span>Du</span><input type="date" value={filters.start} onChange={(event) => setFilters((current) => ({ ...current, start: event.target.value }))} /></label>
+            <label><span>Au</span><input type="date" value={filters.end} onChange={(event) => setFilters((current) => ({ ...current, end: event.target.value }))} /></label>
+            <label><span>Devise</span>
               <select value={filters.currency} onChange={(event) => setFilters((current) => ({ ...current, currency: event.target.value }))}>
-                <option value="">Toutes les devises</option>
+                <option value="">Toutes</option>
                 <option value="USD">USD</option>
                 <option value="CDF">CDF</option>
               </select>
+            </label>
+            <label><span>Direction</span>
               <select value={filters.direction} onChange={(event) => setFilters((current) => ({ ...current, direction: event.target.value }))}>
-                <option value="">Toutes les directions</option>
+                <option value="">Toutes</option>
                 <option value="IN">Entrée</option>
                 <option value="OUT">Sortie</option>
               </select>
+            </label>
+            <label><span>Type</span>
               <select value={filters.transaction_type} onChange={(event) => setFilters((current) => ({ ...current, transaction_type: event.target.value }))}>
                 <option value="">Tous les types</option>
                 <option value="OPENING_BALANCE">Solde initial</option>
@@ -549,151 +600,177 @@ export function BankPage() {
                 <option value="TRANSFER_IN">Transfert entrant</option>
                 <option value="TRANSFER_OUT">Transfert sortant</option>
               </select>
-              <input value={filters.source_module} onChange={(event) => setFilters((current) => ({ ...current, source_module: event.target.value }))} placeholder="Origine" />
-              <input value={filters.reference} onChange={(event) => setFilters((current) => ({ ...current, reference: event.target.value }))} placeholder="Référence" />
-              <div className="bank-toolbar-actions">
-                <button type="button" className="secondary" onClick={resetFilters}>Réinitialiser</button>
-                <button type="button" className="secondary" onClick={() => void load()}>Filtrer</button>
-              </div>
-            </div>
+            </label>
+            <label><span>Origine</span><input value={filters.source_module} onChange={(event) => setFilters((current) => ({ ...current, source_module: event.target.value }))} placeholder="Origine" /></label>
+            <label><span>Référence</span><input value={filters.reference} onChange={(event) => setFilters((current) => ({ ...current, reference: event.target.value }))} placeholder="Référence" /></label>
+            {filterActions}
           </div>
 
-          <div className="detail-section">
-            <h4>Registre bancaire</h4>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Numéro</th>
-                    <th>Banque</th>
-                    <th>Compte</th>
-                    <th>Type</th>
-                    <th>Origine</th>
-                    <th>Catégorie</th>
-                    <th>Payeur / bénéficiaire</th>
-                    <th className="right">Entrée</th>
-                    <th className="right">Sortie</th>
-                    <th>Devise</th>
-                    <th>Référence</th>
-                    <th>Statut</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pagedTransactions.map((transaction) => (
-                    <tr key={transaction.id}>
-                      <td>{shortDate(transaction.transaction_date)}</td>
-                      <td>{transaction.transaction_number}</td>
-                      <td>{transaction.bank_name || '-'}</td>
-                      <td>{transaction.account_name || '-'}</td>
-                      <td>{transactionTypeLabel(transaction.transaction_type, transaction.source_module, transaction.source_entity_type)}</td>
-                      <td>{sourceModuleLabel(transaction.source_module)}</td>
-                      <td>{cashCategoryLabel(transaction.category)}</td>
-                      <td>{transaction.counterparty_name || '-'}</td>
-                      <td className="right">{transaction.direction === 'IN' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
-                      <td className="right">{transaction.direction === 'OUT' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
-                      <td>{transaction.currency}</td>
-                      <td>{transaction.reference || '-'}</td>
-                      <td><span className={`badge ${transaction.status === 'VALIDATED' ? 'paid' : 'draft'}`}>{transaction.status}</span></td>
-                      <td>
-                        <div className="row-actions">
-                          <button type="button" className="icon-btn" title="Voir la transaction" onClick={() => void openTransactionDetail(transaction.id)}>
-                            <Eye size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!transactions.length ? <EmptyState title="Aucune transaction bancaire" message="Le registre affichera les soldes initiaux et les écritures automatiques des phases suivantes." /> : null}
-            </div>
-            {transactions.length ? (
-              <div className="tenant-credit-pagination bank-pagination">
-                <div className="tenant-credit-pagination-controls">
-                  <button type="button" className="icon-btn" onClick={() => setTransactionsPage((current) => Math.max(current - 1, 1))} disabled={transactionsPage === 1}>‹</button>
-                  <strong>Page {transactionsPage} / {totalTransactionPages}</strong>
-                  <button type="button" className="icon-btn" onClick={() => setTransactionsPage((current) => Math.min(current + 1, totalTransactionPages))} disabled={transactionsPage >= totalTransactionPages}>›</button>
-                </div>
-              </div>
-            ) : null}
+          <div className="apt2-count">
+            <span><strong>{transactions.length}</strong> opération{transactions.length > 1 ? 's' : ''}</span>
+            {hasActiveFilters && <button type="button" className="apt2-reset" onClick={resetFilters}><X size={13} />Réinitialiser les filtres</button>}
           </div>
+
+          <div className="table-wrap apt2-table bk2-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Numéro</th>
+                  <th>Banque</th>
+                  <th>Compte</th>
+                  <th>Type</th>
+                  <th>Origine</th>
+                  <th>Catégorie</th>
+                  <th>Payeur / bénéficiaire</th>
+                  <th className="right">Entrée</th>
+                  <th className="right">Sortie</th>
+                  <th>Devise</th>
+                  <th>Référence</th>
+                  <th>Statut</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedTransactions.map((transaction) => (
+                  <tr key={transaction.id} className={`apt2-row bk2-dir-${String(transaction.direction).toLowerCase()}`}>
+                    <td>{shortDate(transaction.transaction_date)}</td>
+                    <td><strong>{transaction.transaction_number}</strong></td>
+                    <td>{transaction.bank_name || '-'}</td>
+                    <td>{transaction.account_name || '-'}</td>
+                    <td>{transactionTypeLabel(transaction.transaction_type, transaction.source_module, transaction.source_entity_type)}</td>
+                    <td>{sourceModuleLabel(transaction.source_module)}</td>
+                    <td>{cashCategoryLabel(transaction.category)}</td>
+                    <td>{transaction.counterparty_name || '-'}</td>
+                    <td className="right bk2-in">{transaction.direction === 'IN' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
+                    <td className="right bk2-out">{transaction.direction === 'OUT' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
+                    <td><span className="bk2-cur">{transaction.currency}</span></td>
+                    <td>{transaction.reference || '-'}</td>
+                    <td><span className={`badge ${transaction.status === 'VALIDATED' ? 'paid' : 'draft'}`}>{transaction.status}</span></td>
+                    <td>
+                      <div className="row-actions">
+                        <button type="button" className="icon-btn" title="Voir la transaction" onClick={() => void openTransactionDetail(transaction.id)}>
+                          <Eye size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!transactions.length ? <EmptyState title="Aucune transaction bancaire" message="Le registre affichera les soldes initiaux et les écritures automatiques des phases suivantes." /> : null}
+          </div>
+
+          <div className="apt2-cards bk2-cards">
+            {pagedTransactions.map((transaction) => (
+              <article key={transaction.id} className={`apt2-card bk2-card bk2-dir-${String(transaction.direction).toLowerCase()}`} onClick={() => void openTransactionDetail(transaction.id)}>
+                <header>
+                  <div className="apt2-unit"><strong className={transaction.direction === 'IN' ? 'bk2-in' : 'bk2-out'}>{transaction.direction === 'IN' ? '+' : '−'} {formatBankMoney(transaction.amount, transaction.currency)}</strong><small>{shortDate(transaction.transaction_date)} · {transaction.transaction_number}</small></div>
+                  <span className={`badge ${transaction.status === 'VALIDATED' ? 'paid' : 'draft'}`}>{transaction.status}</span>
+                </header>
+                <div className="apt2-card-tenant"><strong>{transactionTypeLabel(transaction.transaction_type, transaction.source_module, transaction.source_entity_type)}</strong><small>{[transaction.bank_name, transaction.account_name].filter(Boolean).join(' · ') || '-'}</small></div>
+                <footer>
+                  <span className="apt2-muted">{transaction.counterparty_name || transaction.reference || sourceModuleLabel(transaction.source_module)}</span>
+                </footer>
+              </article>
+            ))}
+            {!transactions.length ? <div className="apt2-cards-empty"><EmptyState title="Aucune transaction bancaire" message="Le registre affichera les soldes initiaux et les écritures automatiques des phases suivantes." /></div> : null}
+          </div>
+          {transactions.length ? (
+            <div className="tenant-credit-pagination bank-pagination">
+              <div className="tenant-credit-pagination-controls">
+                <button type="button" className="icon-btn" onClick={() => setTransactionsPage((current) => Math.max(current - 1, 1))} disabled={transactionsPage === 1}>‹</button>
+                <strong>Page {transactionsPage} / {totalTransactionPages}</strong>
+                <button type="button" className="icon-btn" onClick={() => setTransactionsPage((current) => Math.min(current + 1, totalTransactionPages))} disabled={transactionsPage >= totalTransactionPages}>›</button>
+              </div>
+            </div>
+          ) : null}
         </>
       )}
       {accountModalOpen ? (
         <Modal title={selectedAccount ? 'Modifier le compte bancaire' : 'Nouveau compte bancaire'} onClose={() => setAccountModalOpen(false)} className="bank-account-modal">
-          <form className="bank-account-form" onSubmit={(event) => void submitAccount(event)}>
+          <form className="bank-account-form iv2-form" onSubmit={(event) => void submitAccount(event)}>
             <div className="inline-info-card">
               <div>
                 <strong>Solde initial</strong>
                 <p>Le solde initial sera enregistré comme première transaction bancaire.</p>
               </div>
             </div>
-            <div className="bank-account-form-grid">
-              <label>
-                Banque
-                <input value={form.bank_name} onChange={(event) => setForm((current) => ({ ...current, bank_name: event.target.value }))} required />
-              </label>
-              <label>
-                Nom du compte
-                <input value={form.account_name} onChange={(event) => setForm((current) => ({ ...current, account_name: event.target.value }))} required />
-              </label>
-              <label>
-                Numéro de compte
-                <input value={form.account_number} onChange={(event) => setForm((current) => ({ ...current, account_number: event.target.value }))} />
-              </label>
-              <label>
-                Type de compte
-                <select value={form.account_type} onChange={(event) => setForm((current) => ({ ...current, account_type: event.target.value }))}>
-                  <option value="CURRENT">Courant</option>
-                  <option value="SAVINGS">Épargne</option>
-                  <option value="ESCROW">Séquestre</option>
-                  <option value="OTHER">Autre</option>
-                </select>
-              </label>
-              <label>
-                Devise
-                <select
-                  value={form.currency}
-                  onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value }))}
-                  disabled={Boolean(selectedAccount)}
-                >
-                  <option value="USD">USD</option>
-                  <option value="CDF">CDF</option>
-                </select>
-              </label>
-              <label>
-                Solde initial
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.opening_balance}
-                  onChange={(event) => setForm((current) => ({ ...current, opening_balance: event.target.value }))}
-                  disabled={Boolean(selectedAccount)}
-                />
-              </label>
-              <label>
-                Statut
-                <select value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}>
-                  <option value="ACTIVE">Actif</option>
-                  <option value="INACTIVE">Inactif</option>
-                  <option value="ARCHIVED">Archivé</option>
-                </select>
-              </label>
+            <section className="iv2-step">
+              <h4><b>1</b>Compte</h4>
+              <div className="iv2-grid iv2-grid-3">
+                <label>
+                  Banque
+                  <input value={form.bank_name} onChange={(event) => setForm((current) => ({ ...current, bank_name: event.target.value }))} required />
+                </label>
+                <label>
+                  Nom du compte
+                  <input value={form.account_name} onChange={(event) => setForm((current) => ({ ...current, account_name: event.target.value }))} required />
+                </label>
+                <label>
+                  Numéro de compte
+                  <input value={form.account_number} onChange={(event) => setForm((current) => ({ ...current, account_number: event.target.value }))} />
+                </label>
+                <label>
+                  Type de compte
+                  <select value={form.account_type} onChange={(event) => setForm((current) => ({ ...current, account_type: event.target.value }))}>
+                    <option value="CURRENT">Courant</option>
+                    <option value="SAVINGS">Épargne</option>
+                    <option value="ESCROW">Séquestre</option>
+                    <option value="OTHER">Autre</option>
+                  </select>
+                </label>
+                <label>
+                  Statut
+                  <select value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}>
+                    <option value="ACTIVE">Actif</option>
+                    <option value="INACTIVE">Inactif</option>
+                    <option value="ARCHIVED">Archivé</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+            <section className="iv2-step">
+              <h4><b>2</b>Devise et solde</h4>
+              <div className="iv2-grid iv2-grid-3">
+                <label>
+                  Devise
+                  <select
+                    value={form.currency}
+                    onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value }))}
+                    disabled={Boolean(selectedAccount)}
+                  >
+                    <option value="USD">USD</option>
+                    <option value="CDF">CDF</option>
+                  </select>
+                </label>
+                <label>
+                  Solde initial
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.opening_balance}
+                    onChange={(event) => setForm((current) => ({ ...current, opening_balance: event.target.value }))}
+                    disabled={Boolean(selectedAccount)}
+                  />
+                </label>
+              </div>
+              {selectedAccount ? (
+                <div className="iv2-lease-tiles bk2-tiles">
+                  <div><span>Devise</span><strong>{selectedAccount.currency}</strong></div>
+                  <div><span>Solde initial</span><strong>{formatBankMoney(selectedAccount.opening_balance, selectedAccount.currency)}</strong></div>
+                  <div><span>Créé le</span><strong>{shortDate(selectedAccount.created_at)}</strong></div>
+                </div>
+              ) : null}
+            </section>
+            <section className="iv2-step">
+              <h4><b>3</b>Notes</h4>
               <label className="form-field-full">
                 Notes
                 <textarea rows={4} value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} />
               </label>
-            </div>
-            {selectedAccount ? (
-              <div className="summary-band">
-                <div className="summary-item"><span>Devise</span><strong>{selectedAccount.currency}</strong></div>
-                <div className="summary-item"><span>Solde initial</span><strong>{formatBankMoney(selectedAccount.opening_balance, selectedAccount.currency)}</strong></div>
-                <div className="summary-item"><span>Créé le</span><strong>{shortDate(selectedAccount.created_at)}</strong></div>
-              </div>
-            ) : null}
+            </section>
             <div className="modal-footer-sticky">
               <button type="button" className="secondary" onClick={() => setAccountModalOpen(false)} disabled={submitting}>Annuler</button>
               <button type="submit" disabled={submitting}>{submitting ? 'Enregistrement...' : 'Enregistrer'}</button>
@@ -1242,7 +1319,7 @@ function cashCategoryLabel(value?: string | null) {
 function formatBankMoney(amount: number, currency: string) {
   return currency === 'CDF'
     ? `${Number(amount ?? 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CDF`
-    : `${money(amount ?? 0)} $US`;
+    : money(amount ?? 0);
 }
 
 function maskAccountNumber(value?: string | null) {

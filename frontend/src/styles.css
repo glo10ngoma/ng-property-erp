@@ -2459,3 +2459,40 @@ td.ud2-down { color: #a4343a; font-weight: 700; }
   .pm2-form .iv2-span-2, .pm2-form .iv2-span-3 { grid-column: span 2; }
 }
 @media print { .pm2 .pm2-cards { display: none !important; } }
+
+/* ===== Refonte UI "Banque" (bk2, réutilise apt2 et iv2-step) ===== */
+.bk2 .apt2-hero strong { font-size: 24px; white-space: nowrap; }
+.bk2 .apt2-hero strong em { font-size: 13px; }
+.bk2 .bk2-hero-out strong { color: #ffd0d0; }
+.bk2-subbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bk2-tabs { display: inline-flex; gap: 4px; padding: 4px; background: #eaf0f3; border-radius: 10px; }
+.bk2-tabs button { background: transparent; color: #425466; border: 0; box-shadow: none; padding: 7px 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; border-radius: 8px; }
+.bk2-tabs button b { background: #d5e0e6; color: #35505f; border-radius: 999px; padding: 0 8px; font-size: 11px; line-height: 18px; }
+.bk2-tabs button.is-active { background: #203845; color: #fff; }
+.bk2-tabs button.is-active b { background: rgba(255,255,255,.2); color: #fff; }
+.bk2-search { max-width: none; }
+.bk2-filters-accounts { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; }
+.bk2-filters-transactions { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; }
+.bk2-filter-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: end; grid-column: auto; }
+.bk2-filters-transactions .bk2-filter-actions { grid-column: 1 / -1; }
+.bk2-st-active td:first-child, .bk2-card.bk2-st-active { --apt2-accent: #1f7a4d; }
+.bk2-st-inactive td:first-child, .bk2-card.bk2-st-inactive { --apt2-accent: #d9922b; }
+.bk2-st-archived td:first-child, .bk2-card.bk2-st-archived { --apt2-accent: #98a8b2; }
+.bk2-dir-in td:first-child, .bk2-card.bk2-dir-in { --apt2-accent: #1f7a4d; }
+.bk2-dir-out td:first-child, .bk2-card.bk2-dir-out { --apt2-accent: #d95a60; }
+.bk2-cur { display: inline-block; padding: 1px 8px; border-radius: 6px; background: #eef2f5; color: #425466; font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+.bk2-in { color: #1f7a4d; font-weight: 700; }
+.bk2-out { color: #c0444b; font-weight: 700; }
+.bk2-balance { display: grid; gap: 2px; padding: 8px 10px; background: #f7fafb; border-radius: 8px; }
+.bk2-balance span { color: #637783; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.bk2-balance strong { color: #203845; font-size: 20px; }
+.bk2-card footer { flex-wrap: wrap; }
+.iv2-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bk2-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1280px) { .bk2-filters-accounts { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bk2-filters-accounts .bk2-filter-actions { grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  .bk2-filters-accounts, .bk2-filters-transactions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iv2-grid-3, .bk2-tiles { grid-template-columns: 1fr; }
+  .bk2 .apt2-hero strong { font-size: 20px; }
+}
+@media print { .bk2 .bk2-cards { display: none !important; } }
