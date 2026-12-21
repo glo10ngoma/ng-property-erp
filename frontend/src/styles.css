@@ -2496,3 +2496,21 @@ td.ud2-down { color: #a4343a; font-weight: 700; }
   .bk2 .apt2-hero strong { font-size: 20px; }
 }
 @media print { .bk2 .bk2-cards { display: none !important; } }
+
+/* Détail compte bancaire (bkd2) */
+.bkd2-hero { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.bkd2-identity { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; background: #fff; border: 1px solid #dde5ea; border-radius: 10px; padding: 12px 16px; }
+.bkd2-id-main { display: grid; gap: 2px; min-width: 0; }
+.bkd2-id-main strong { color: #203845; font-size: 17px; }
+.bkd2-id-main span { color: #637783; font-size: 13px; }
+.bkd2-id-tags { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bkd2-tag { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #eef2f5; color: #425466; font-size: 12px; font-weight: 700; }
+.bkd2-status-active { background: #e3f3ea; color: #1f7a4d; }
+.bkd2-status-inactive { background: #fbefd9; color: #a56a14; }
+.bkd2-status-archived { background: #e9eef1; color: #6b7f8b; }
+.bkd2-notes { flex-basis: 100%; margin: 0; color: #4b6070; font-size: 13px; border-top: 1px dashed #dde5ea; padding-top: 8px; }
+@media (max-width: 980px) { .bkd2-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bkd2-hero > div { border-left: 0; padding: 6px 0; } }
+.bkd2-hero strong { font-size: 22px; white-space: nowrap; }
+.bkd2-hero > div { padding: 0 14px; }
+.bkd2-hero + .bkd2-identity, .bkd2-identity + .apt2-bar, .apt2-bar + .apt2-count, .apt2-count + .apt2-table { margin-top: 12px; }
+.bkd2-hero { margin-top: 4px; }

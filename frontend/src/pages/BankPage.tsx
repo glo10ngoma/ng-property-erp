@@ -835,6 +835,17 @@ export function BankAccountDetailPage() {
   const [shareholderPayoutOpen, setShareholderPayoutOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [treasuryTransferPreset, setTreasuryTransferPreset] = useState<TreasuryTransferPreset | null>(null);
+  const [detailSearch, setDetailSearch] = useState('');
+  const [detailDirection, setDetailDirection] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
+  const detailCounts = useMemo(() => ({
+    in: transactions.filter((t) => t.direction === 'IN').length,
+    out: transactions.filter((t) => t.direction === 'OUT').length,
+  }), [transactions]);
+  const visibleTransactions = useMemo(() => {
+    const q = detailSearch.trim().toLowerCase();
+    return transactions.filter((t) => (detailDirection === 'ALL' || t.direction === detailDirection)
+      && (!q || [t.transaction_number, t.reference, t.category, t.source_module, t.transaction_type].some((v) => String(v ?? '').toLowerCase().includes(q))));
+  }, [transactions, detailSearch, detailDirection]);
 
   const load = async () => {
     setLoading(true);
@@ -956,64 +967,83 @@ export function BankAccountDetailPage() {
       <SuccessMessage message={success} />
       {expenseCategories.error ? <div className="error-message">{expenseCategories.error}</div> : null}
 
-      <div className="summary-band bank-account-summary">
-        <div className="summary-item summary-item-wide"><span>Banque</span><strong>{account.bank_name}</strong></div>
-        <div className="summary-item summary-item-wide"><span>Nom du compte</span><strong>{account.account_name}</strong></div>
-        <div className="summary-item"><span>Numéro</span><strong>{maskAccountNumber(account.account_number)}</strong></div>
-        <div className="summary-item"><span>Type</span><strong>{accountTypeLabel(account.account_type)}</strong></div>
-        <div className="summary-item"><span>Devise</span><strong>{account.currency}</strong></div>
-        <div className="summary-item"><span>Statut</span><strong>{accountStatusLabel(account.status)}</strong></div>
-        <div className="summary-item"><span>Solde initial</span><strong>{formatBankMoney(account.opening_balance, account.currency)}</strong></div>
-        <div className="summary-item"><span>Solde courant</span><strong>{formatBankMoney(account.current_balance ?? 0, account.currency)}</strong></div>
-        <div className="summary-item"><span>Total entrées</span><strong>{formatBankMoney(account.total_in ?? 0, account.currency)}</strong></div>
-        <div className="summary-item"><span>Total sorties</span><strong>{formatBankMoney(account.total_out ?? 0, account.currency)}</strong></div>
-        <div className="summary-item"><span>Créé le</span><strong>{shortDate(account.created_at)}</strong></div>
-        <div className="summary-item summary-item-wide"><span>Notes</span><strong>{account.notes || '-'}</strong></div>
+      <div className="apt2-hero bkd2-hero">
+        <div><span>Solde courant</span><strong>{formatBankMoney(account.current_balance ?? 0, account.currency)}</strong><small>{account.bank_name} · {account.currency}</small></div>
+        <div><span>Solde initial</span><strong>{formatBankMoney(account.opening_balance, account.currency)}</strong><small>Ouverture du compte</small></div>
+        <div className="bk2-hero-in"><span>Total entrées</span><strong>{formatBankMoney(account.total_in ?? 0, account.currency)}</strong><small>{detailCounts.in} opération(s)</small></div>
+        <div className="bk2-hero-out"><span>Total sorties</span><strong>{formatBankMoney(account.total_out ?? 0, account.currency)}</strong><small>{detailCounts.out} opération(s)</small></div>
+        <div><span>Transactions</span><strong>{transactions.length}</strong><small>Sur ce compte</small></div>
       </div>
 
-      <div className="detail-section">
-        <h4>Registre filtré sur ce compte</h4>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Numéro</th>
-                <th>Type</th>
-                <th>Origine</th>
-                <th>Catégorie</th>
-                <th>Référence</th>
-                <th className="right">Entrée</th>
-                <th className="right">Sortie</th>
-                <th>Statut</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transactions.map((transaction) => (
-                <tr key={transaction.id}>
-                  <td>{shortDate(transaction.transaction_date)}</td>
-                  <td>{transaction.transaction_number}</td>
-                  <td>{transactionTypeLabel(transaction.transaction_type, transaction.source_module, transaction.source_entity_type)}</td>
-                  <td>{sourceModuleLabel(transaction.source_module)}</td>
-                  <td>{cashCategoryLabel(transaction.category)}</td>
-                  <td>{transaction.reference || '-'}</td>
-                  <td className="right">{transaction.direction === 'IN' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
-                  <td className="right">{transaction.direction === 'OUT' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
-                  <td><span className={`badge ${transaction.status === 'VALIDATED' ? 'paid' : 'draft'}`}>{transaction.status}</span></td>
-                  <td>
-                    <div className="row-actions">
-                      <button type="button" className="icon-btn" title="Voir la transaction" onClick={() => void openTransaction(transaction.id)}>
-                        <Eye size={16} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!transactions.length ? <EmptyState title="Aucune transaction bancaire" message="Seul le solde initial apparaît tant qu’aucune intégration métier n’est branchée." /> : null}
+      <div className="bkd2-identity">
+        <div className="bkd2-id-main">
+          <strong>{account.account_name}</strong>
+          <span>{account.bank_name} · {maskAccountNumber(account.account_number)}</span>
         </div>
+        <div className="bkd2-id-tags">
+          <span className="bk2-cur">{account.currency}</span>
+          <span className="bkd2-tag">{accountTypeLabel(account.account_type)}</span>
+          <span className={`bkd2-tag bkd2-status-${String(account.status).toLowerCase()}`}>{accountStatusLabel(account.status)}</span>
+          <span className="bkd2-tag">Créé le {shortDate(account.created_at)}</span>
+        </div>
+        {account.notes ? <p className="bkd2-notes">{account.notes}</p> : null}
+      </div>
+
+      <div className="apt2-bar">
+        <div className="apt2-search bk2-search">
+          <Search size={16} />
+          <input value={detailSearch} onChange={(event) => setDetailSearch(event.target.value)} placeholder="Rechercher une transaction, un numéro, une référence..." />
+          {detailSearch && <button type="button" className="apt2-clear" title="Effacer la recherche" onClick={() => setDetailSearch('')}><X size={14} /></button>}
+        </div>
+        <div className="apt2-chips">
+          {([['ALL', 'Toutes', transactions.length], ['IN', 'Entrées', detailCounts.in], ['OUT', 'Sorties', detailCounts.out]] as const).map(([key, label, count]) => (
+            <button key={key} type="button" className={detailDirection === key ? 'is-active' : ''} onClick={() => setDetailDirection(key)}>{label} <b>{count}</b></button>
+          ))}
+        </div>
+      </div>
+      <div className="apt2-count"><span><strong>{visibleTransactions.length}</strong> transaction(s) · registre filtré sur ce compte</span></div>
+
+      <div className="table-wrap apt2-table bk2-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Numéro</th>
+              <th>Type</th>
+              <th>Origine</th>
+              <th>Catégorie</th>
+              <th>Référence</th>
+              <th className="right">Entrée</th>
+              <th className="right">Sortie</th>
+              <th>Statut</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visibleTransactions.map((transaction) => (
+              <tr key={transaction.id} className={`apt2-row bk2-dir-${String(transaction.direction).toLowerCase()}`}>
+                <td>{shortDate(transaction.transaction_date)}</td>
+                <td><strong>{transaction.transaction_number}</strong></td>
+                <td>{transactionTypeLabel(transaction.transaction_type, transaction.source_module, transaction.source_entity_type)}</td>
+                <td>{sourceModuleLabel(transaction.source_module)}</td>
+                <td>{cashCategoryLabel(transaction.category)}</td>
+                <td>{transaction.reference || '-'}</td>
+                <td className="right bk2-in">{transaction.direction === 'IN' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
+                <td className="right bk2-out">{transaction.direction === 'OUT' ? formatBankMoney(transaction.amount, transaction.currency) : ''}</td>
+                <td><span className={`badge ${transaction.status === 'VALIDATED' ? 'paid' : 'draft'}`}>{transaction.status}</span></td>
+                <td>
+                  <div className="row-actions">
+                    <button type="button" className="icon-btn" title="Voir la transaction" onClick={() => void openTransaction(transaction.id)}>
+                      <Eye size={16} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!transactions.length ? <EmptyState title="Aucune transaction bancaire" message="Seul le solde initial apparaît tant qu’aucune intégration métier n’est branchée." /> : null}
+        {transactions.length > 0 && !visibleTransactions.length ? <EmptyState title="Aucun résultat" message="Aucune transaction ne correspond à la recherche." /> : null}
       </div>
 
       {detailOpen && selectedTransaction ? (
