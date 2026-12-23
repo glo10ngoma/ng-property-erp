@@ -5,7 +5,6 @@ import {
   Boxes,
   BriefcaseBusiness,
   Building2,
-  ChevronDown,
   ChevronRight,
   CreditCard,
   FileText,
@@ -13,6 +12,8 @@ import {
   Gauge,
   Home,
   HardHat,
+  PanelLeft,
+  Search,
   Layers,
   LineChart,
   MessageSquare,
@@ -30,6 +31,8 @@ import {
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { appConfig } from '../../app/config';
+import { Link } from 'react-router-dom';
+import { CommandPalette, type PaletteEntry } from './CommandPalette';
 import { useAuth } from '../auth/AuthContext';
 import { isPlatformSuperAdmin } from '../auth/PlatformRoute';
 import { getPaymentsBranding } from '../utils/payments-branding';
@@ -77,7 +80,7 @@ function entriesHaveNewItem(entries: NavEntry[]): boolean {
   return entries.some((entry) => (entry.type === 'subgroup' ? entriesHaveNewItem(entry.items) : isNewMenuItem(entry)));
 }
 
-const STORAGE_KEY = 'ng-property-erp.sidebar.open-groups';
+const STORAGE_KEY = 'ng-property-erp.sidebar.open-groups.v2';
 const STOCK_GROUP_KEY = 'Stock';
 
 const stockItems: NavLinkItem[] = [
@@ -175,11 +178,12 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-const defaultOpenGroups = ['Tableau de bord', 'Gestion immobilière', 'Finance', 'Opérations', 'Ressources humaines'];
+const defaultOpenGroups: string[] = [];
 
-export function Sidebar() {
+export function Sidebar({ collapsed, onToggleCollapsed }: { collapsed: boolean; onToggleCollapsed: () => void }) {
   const { can, user, hasModule } = useAuth();
   const location = useLocation();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const paymentsBranding = getPaymentsBranding(user?.organization_id);
   const canAccessSales = Boolean(
     user?.active_modules?.includes('SALES')
@@ -240,33 +244,75 @@ export function Sidebar() {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(openGroups));
   }, [openGroups]);
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const paletteEntries = useMemo<PaletteEntry[]>(
+    () =>
+      visibleGroups.flatMap((group) =>
+        group.items.flatMap((entry) =>
+          (entry.type === 'subgroup' ? entry.items : [entry])
+            .filter((item) => item.to)
+            .map((item) => ({ to: item.to as string, label: item.label, group: group.label })),
+        ),
+      ),
+    [visibleGroups],
+  );
+
+  function toggleGroup(label: string, isOpen: boolean) {
+    if (collapsed) {
+      onToggleCollapsed();
+      setOpenGroups((current) => (current.includes(label) ? current : [...current, label]));
+      return;
+    }
+    setOpenGroups((current) => (isOpen ? current.filter((item) => item !== label) : [...current, label]));
+  }
+
+  const displayName = user?.name || user?.email || 'Utilisateur';
+  const initial = displayName.trim().charAt(0).toUpperCase();
+
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <Layers size={26} />
-        <div>
+    <aside className="rail" aria-label="Navigation principale">
+      <div className="rail-brand">
+        <span className="rail-mark" aria-hidden="true"><Layers size={20} /></span>
+        <div className="rail-brand-text">
           <strong>{appConfig.name}</strong>
-          <span>{appConfig.versionLabel}</span>
+          <span>{user?.organization_name ?? appConfig.versionLabel}</span>
         </div>
       </div>
-      <nav className="sidebar-groups">
+      <button type="button" className="rail-search" aria-label="Aller à une page" title="Aller à… (Ctrl K)" onClick={() => setPaletteOpen(true)}>
+        <Search size={16} />
+        <span>Aller à…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <nav className="rail-nav">
         {visibleGroups.map((group) => {
           const Icon = group.icon;
-          const isOpen = effectiveOpenGroups.includes(group.label);
+          const isOpen = !collapsed && effectiveOpenGroups.includes(group.label);
           const groupActive = entryListHasActiveRoute(location.pathname, group.items);
-
           return (
-            <div className="sidebar-group" key={group.label}>
+            <section className={`rail-group${groupActive ? ' is-active' : ''}`} key={group.label}>
               <button
                 type="button"
-                className={`sidebar-group-toggle${groupActive ? ' active' : ''}`}
-                onClick={() => toggleOpenKey(group.label, setOpenGroups)}
+                className="rail-group-head"
+                aria-expanded={isOpen}
+                title={group.label}
+                onClick={() => toggleGroup(group.label, isOpen)}
               >
-                <span><Icon size={16} />{group.label}{!isOpen && entriesHaveNewItem(group.items) ? <i className="sidebar-new-dot" title="Nouveau" /> : null}</span>
-                {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                <Icon size={19} />
+                <span>{group.label}{!isOpen && entriesHaveNewItem(group.items) ? <i className="sidebar-new-dot" title="Nouveau" /> : null}</span>
+                <ChevronRight className="rail-chevron" size={14} />
               </button>
               {isOpen && (
-                <div className="sidebar-group-items">
+                <div className="rail-links">
                   {group.items.map((entry) =>
                     entry.type === 'subgroup' ? (
                       <SidebarSubgroup
@@ -282,10 +328,29 @@ export function Sidebar() {
                   )}
                 </div>
               )}
-            </div>
+            </section>
           );
         })}
       </nav>
+      <div className="rail-foot">
+        <Link className="rail-user" to="/profile" title="Mon profil">
+          <span className="rail-avatar">{initial}</span>
+          <span className="rail-user-text">
+            <strong>{displayName}</strong>
+            <span>{user?.organization_role ?? user?.role}</span>
+          </span>
+        </Link>
+        <button
+          type="button"
+          className="rail-icon-btn"
+          aria-label={collapsed ? 'Déplier le menu' : 'Replier le menu'}
+          title={collapsed ? 'Déplier le menu' : 'Replier le menu'}
+          onClick={onToggleCollapsed}
+        >
+          <PanelLeft size={18} />
+        </button>
+      </div>
+      {paletteOpen && <CommandPalette entries={paletteEntries} onClose={() => setPaletteOpen(false)} />}
     </aside>
   );
 }
@@ -301,22 +366,22 @@ function SidebarSubgroup({
   openKeys: string[];
   setOpenKeys: Dispatch<SetStateAction<string[]>>;
 }) {
-  const Icon = entry.icon;
   const isOpen = openKeys.includes(entry.label);
   const isActive = entry.items.some((item) => item.to && isRouteActive(pathname, item.to));
 
   return (
-    <div className="sidebar-nested-group">
+    <div className="rail-subgroup">
       <button
         type="button"
-        className={`sidebar-nested-toggle${isActive ? ' active' : ''}`}
+        className={`rail-subhead${isActive ? ' active' : ''}`}
+        aria-expanded={isOpen}
         onClick={() => toggleOpenKey(entry.label, setOpenKeys)}
       >
-        <span><Icon size={15} />{entry.label}</span>
-        {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span>{entry.label}</span>
+        <ChevronRight className="rail-chevron" size={13} />
       </button>
       {isOpen && (
-        <div className="sidebar-nested-items">
+        <div className="rail-sublinks">
           {entry.items.map((item) => <SidebarLink key={item.to ?? item.label} item={item} pathname={pathname} nested />)}
         </div>
       )}
@@ -325,8 +390,7 @@ function SidebarSubgroup({
 }
 
 function SidebarLink({ item, pathname, nested = false, paymentsLabel }: { item: NavLinkItem; pathname: string; nested?: boolean; paymentsLabel?: string }) {
-  const ItemIcon = item.icon;
-  const className = nested ? 'sidebar-subitem sidebar-subitem-nested' : 'sidebar-subitem';
+  const className = nested ? 'rail-link rail-link-nested' : 'rail-link';
   const isActive = Boolean(item.to && isRouteActive(pathname, item.to));
 
   if (item.to) {
@@ -335,17 +399,16 @@ function SidebarLink({ item, pathname, nested = false, paymentsLabel }: { item: 
         to={item.to}
         end={isEndRoute(item.to)}
         className={() => (isActive ? `${className} active` : className)}
+        aria-current={isActive ? 'page' : undefined}
       >
-        <ItemIcon size={16} />
         {paymentsLabel && item.to === '/payments' ? paymentsLabel : item.label}
-        {isNewMenuItem(item) ? <span className="new-badge sidebar-new-badge" title="Nouveau module">New</span> : null}
+        {isNewMenuItem(item) ? <span className="new-badge rail-new-badge" title="Nouveau module">New</span> : null}
       </NavLink>
     );
   }
 
   return (
-    <span className={`${className} sidebar-subitem-soon`}>
-      <ItemIcon size={16} />
+    <span className={`${className} rail-link-soon`}>
       {paymentsLabel && item.to === '/payments' ? paymentsLabel : item.label}
       <small>Bientôt</small>
     </span>
