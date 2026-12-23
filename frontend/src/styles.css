@@ -2585,3 +2585,6 @@ td.ud2-down { color: #a4343a; font-weight: 700; }
 @media print { .rail, .palette-backdrop { display: none !important; } }
 .palette .palette-kbd, .palette-hint kbd { background: #f3f6f8; border: 1px solid #cfdbe3; border-radius: 4px; color: #4b6070; font-family: inherit; font-size: .7rem; font-weight: 700; padding: 1px 6px; box-shadow: none; }
 .palette-hint { align-items: center; }
+/* Rail figé : reste visible pendant le défilement des pages */
+.rail { align-self: start; height: 100vh; height: 100dvh; position: sticky; top: 0; }
+@media (max-width: 980px) { .rail { position: static; height: auto; max-height: 70vh; } }
