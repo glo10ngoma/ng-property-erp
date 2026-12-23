@@ -182,3 +182,16 @@
 .ws2-filter { display: flex; gap: 6px; flex-wrap: wrap; }
 .ws2-filter button { border: 1px solid #d4dfeb; background: #fff; border-radius: 99px; padding: 6px 14px; font-size: .84rem; font-weight: 600; color: #4b6070; cursor: pointer; }
 .ws2-filter button.is-active { background: #18304f; border-color: #18304f; color: #fff; }
+
+/* Formulaire chantier */
+.ws2-formpage { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.ws2-formcol { display: grid; gap: 16px; min-width: 0; }
+.ws2-formside { position: sticky; top: 16px; }
+.ws2-card.ws2-form { gap: 16px; }
+.ws2-sumhead { display: grid; gap: 2px; padding: 12px; border-radius: 11px; background: #f4f7fb; }
+.ws2-sumhead strong { color: #18304f; overflow-wrap: anywhere; } .ws2-sumhead small { color: #1d5fbf; font-weight: 800; font-size: .76rem; }
+.ws2-dl.one { grid-template-columns: 1fr; }
+.ws2-stack { flex-direction: column; } .ws2-stack > * { width: 100%; justify-content: center; text-align: center; box-sizing: border-box; }
+.ws2-form .ws2-hint { font-weight: 400; }
+@media (max-width: 1000px) { .ws2-formpage { grid-template-columns: 1fr; } .ws2-formside { position: static; order: -1; } }
+.ws2-grid { align-items: start; } .ws2-sub { white-space: nowrap; }
