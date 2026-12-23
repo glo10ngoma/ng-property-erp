@@ -2588,3 +2588,9 @@ td.ud2-down { color: #a4343a; font-weight: 700; }
 /* Rail figé : reste visible pendant le défilement des pages */
 .rail { align-self: start; height: 100vh; height: 100dvh; position: sticky; top: 0; }
 @media (max-width: 980px) { .rail { position: static; height: auto; max-height: 70vh; } }
+/* Rail réellement fixe (indépendant de la hauteur des pages) */
+@media (min-width: 981px) {
+  .rail { position: fixed; top: 0; left: 0; bottom: 0; width: 264px; height: 100vh; height: 100dvh; z-index: 40; }
+  .app-shell-collapsed .rail { width: 68px; }
+  .app-shell > .main { grid-column: 2; }
+}
