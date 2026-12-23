@@ -153,6 +153,7 @@ export class PermissionsGuard implements CanActivate {
 
   private permissionFor(path: string, method: string) {
     if (/^\/api\/btp\/dashboard$/.test(path)) return 'btp.read';
+    if (/^\/api\/btp\/projects\/next-ref$/.test(path)) return 'btp.projects.create';
     if (/^\/api\/btp\/projects\/\d+$/.test(path)) return method === 'GET' ? 'btp.read' : 'btp.projects.update';
     if (/^\/api\/btp\/projects$/.test(path)) return method === 'GET' ? 'btp.read' : 'btp.projects.create';
     if (/^\/api\/btp\/phases\/\d+$/.test(path)) return 'btp.phases.manage';

@@ -42,6 +42,7 @@ export class BtpController {
   @Get("projects") listProjects(@Query() query: BtpListQueryDto) {
     return this.btp.listProjects(query);
   }
+  @Get("projects/next-ref") nextProjectRef() { return this.btp.nextProjectRef(); }
   @Get("projects/:id") getProject(@Param("id", ParseIntPipe) id: number) {
     return this.btp.getProject(id);
   }

@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { createBtpProject, getBtpProject, updateBtpProject } from "../api/btp.api";
 import { BtpModulePage } from "../components/BtpUi";
-import { Pill, errMsg, fmtDate, money } from "../components/BtpWorkspaceKit";
+import { Pill, btp, errMsg, fmtDate, money } from "../components/BtpWorkspaceKit";
 
 const STATUS: Record<string, string> = { DRAFT: "Brouillon", ACTIVE: "Actif", PAUSED: "En pause", COMPLETED: "Terminé", ARCHIVED: "Archivé" };
 const statusTone = (s: string) => (s === "ACTIVE" ? "green" : s === "PAUSED" ? "amber" : s === "COMPLETED" ? "blue" : "grey") as any;
@@ -31,15 +31,21 @@ export function BtpProjectFormPage() {
       planned_budget: String(p.planned_budget || 0), currency: p.currency || "USD", progress_percent: String(p.progress_percent || 0),
     })).catch((e) => setError(errMsg(e)));
   }, [id]);
+  const [nextRef, setNextRef] = useState("");
+  useEffect(() => {
+    if (id) return;
+    btp.get("projects/next-ref").then((r: any) => setNextRef(r?.project_ref || "")).catch(() => setNextRef(""));
+  }, [id]);
   const set = (key: keyof Form) => (e: any) => setForm({ ...form, [key]: e.target.value });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.project_ref.trim() || !form.name.trim()) { setError("La référence et le nom du chantier sont obligatoires."); return; }
+    if ((id && !form.project_ref.trim()) || !form.name.trim()) { setError("La référence et le nom du chantier sont obligatoires."); return; }
     setBusy(true); setError("");
     try {
       const payload = {
         ...form,
+        project_ref: id ? form.project_ref : undefined,
         client_name: form.client_name || undefined, location_label: form.location_label || undefined, description: form.description || undefined,
         start_date: form.start_date || undefined, planned_end_date: form.planned_end_date || undefined, manager_name: form.manager_name || undefined,
         planned_budget: Number(form.planned_budget || 0), progress_percent: Number(form.progress_percent || 0),
@@ -59,7 +65,9 @@ export function BtpProjectFormPage() {
           <section className="ws2-card ws2-form">
             <div><h3>Identification</h3><p>Ces informations apparaissent dans les listes, la fiche et les rapports.</p></div>
             <div className="ws2-grid">
-              <Field label="Référence *" hint="Code unique du chantier, ex. CH-2026-001"><input required value={form.project_ref} onChange={set("project_ref")} placeholder="CH-2026-001" /></Field>
+              {id
+                ? <Field label="Référence *" hint="Code unique du chantier."><input required value={form.project_ref} onChange={set("project_ref")} /></Field>
+                : <Field label="Référence" hint="Attribuée automatiquement à l’enregistrement."><input readOnly disabled value={nextRef || "Automatique"} /></Field>}
               <Field label="Statut"><select value={form.status} onChange={set("status")}>{Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
               <Field label="Nom du chantier *" span><input required value={form.name} onChange={set("name")} placeholder="Ex. Construction immeuble R+4 – Gombe" /></Field>
               <Field label="Client"><input value={form.client_name} onChange={set("client_name")} /></Field>
@@ -84,7 +92,7 @@ export function BtpProjectFormPage() {
         <aside className="ws2-formside">
           <section className="ws2-card">
             <h3>Récapitulatif</h3>
-            <div className="ws2-sumhead"><strong>{form.name || "Nom du chantier"}</strong><small>{form.project_ref || "Référence"}</small></div>
+            <div className="ws2-sumhead"><strong>{form.name || "Nom du chantier"}</strong><small>{(id ? form.project_ref : nextRef) || "Référence automatique"}</small></div>
             <dl className="ws2-dl one">
               <div><dt>Statut</dt><dd><Pill tone={statusTone(form.status)}>{STATUS[form.status]}</Pill></dd></div>
               <div><dt>Client</dt><dd>{form.client_name || "—"}</dd></div>

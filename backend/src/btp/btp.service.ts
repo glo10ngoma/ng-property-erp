@@ -120,15 +120,42 @@ export class BtpService {
     return { ...project.rows[0], phases: phases.rows, expenses: expenses.rows };
   }
 
+  /** Prochaine référence chantier : CH-AAAA-NNNN, incrémentée par organisation et par année. */
+  async nextProjectRef() {
+    const organizationId = this.context.organizationId();
+    const year = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Kinshasa" }).slice(0, 4);
+    const prefix = `CH-${year}-`;
+    const { rows } = await this.db.query(
+      `SELECT COALESCE(MAX(NULLIF(regexp_replace(project_ref, '^CH-' || $2 || '-', ''), project_ref)::int), 0) AS last
+       FROM btp_projects WHERE organization_id=$1 AND project_ref ~ ('^CH-' || $2 || '-[0-9]+$')`,
+      [organizationId, year],
+    );
+    return { project_ref: `${prefix}${String(Number(rows[0]?.last ?? 0) + 1).padStart(4, "0")}` };
+  }
+
   async createProject(dto: CreateBtpProjectDto) {
     const organizationId = this.context.organizationId();
     const userId = this.context.userId();
+    const explicitRef = dto.project_ref?.trim();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const projectRef = explicitRef || (await this.nextProjectRef()).project_ref;
+      try {
+        return await this.insertProject(organizationId, userId, projectRef, dto);
+      } catch (error: any) {
+        if (!explicitRef && error?.code === "23505") continue;
+        throw error;
+      }
+    }
+    throw new Error("Impossible de générer une référence de chantier unique.");
+  }
+
+  private async insertProject(organizationId: number, userId: number | null, projectRef: string, dto: CreateBtpProjectDto) {
     const { rows } = await this.db.query(
       `INSERT INTO btp_projects (organization_id,project_ref,name,client_name,location_label,description,status,start_date,planned_end_date,actual_end_date,manager_name,planned_budget,currency,progress_percent,created_by,updated_by)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) RETURNING *`,
       [
         organizationId,
-        dto.project_ref,
+        projectRef,
         dto.name,
         dto.client_name ?? null,
         dto.location_label ?? null,

@@ -30,7 +30,7 @@ export class BtpListQueryDto {
 }
 
 export class CreateBtpProjectDto {
-  @trim() @IsString() @MaxLength(50) project_ref!: string;
+  @trim() @IsString() @MaxLength(50) @IsOptional() project_ref?: string;
   @trim() @IsString() @MaxLength(180) name!: string;
   @trim() @IsString() @MaxLength(180) @IsOptional() client_name?: string;
   @trim() @IsString() @IsOptional() location_label?: string;
