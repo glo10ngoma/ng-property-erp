@@ -1,4 +1,5 @@
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
 export type PaletteEntry = { to: string; label: string; group: string };
@@ -47,7 +48,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
     }
   }
 
-  return (
+  return createPortal(
     <div className="palette-backdrop" onMouseDown={onClose}>
       <div aria-label="Aller à une page" className="palette" onMouseDown={(event) => event.stopPropagation()} role="dialog">
         <input
@@ -84,6 +85,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
           <span><kbd className="palette-kbd">Échap</kbd> fermer</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
