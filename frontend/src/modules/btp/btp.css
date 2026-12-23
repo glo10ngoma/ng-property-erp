@@ -165,3 +165,20 @@
   .ws2-phase-row { grid-template-columns: 1fr 1fr; } .ws2-grid { grid-template-columns: 1fr; }
   .ws2-item-row { grid-template-columns: 1fr 1fr; } .ws2-gantt { grid-template-columns: 150px minmax(0, 1fr); }
 }
+
+/* Accueil BTP : cartes chantier */
+.ws2-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+.ws2-pcard { background: #fff; border: 1px solid #e2e9f2; border-radius: 15px; padding: 18px; display: grid; gap: 12px; cursor: pointer; transition: box-shadow .15s, transform .15s; align-content: start; }
+.ws2-pcard:hover, .ws2-pcard:focus-visible { box-shadow: 0 8px 24px rgba(25,48,80,.12); transform: translateY(-2px); outline: none; }
+.ws2-pcard header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.ws2-pcard header small { color: #1d5fbf; font-weight: 800; font-size: .74rem; }
+.ws2-pcard h3 { margin: 2px 0 0; font-size: 1.05rem; color: #18304f; }
+.ws2-pmeta { margin: 0; color: #63758c; font-size: .85rem; }
+.ws2-pblock { display: grid; gap: 5px; }
+.ws2-pblock small { color: #63758c; font-size: .78rem; }
+.ws2-plabel { display: flex; justify-content: space-between; font-size: .8rem; color: #4b6070; }
+.ws2-plabel strong { color: #18304f; }
+.ws2-pcard footer { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; color: #63758c; border-top: 1px solid #eef3f9; padding-top: 10px; }
+.ws2-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+.ws2-filter button { border: 1px solid #d4dfeb; background: #fff; border-radius: 99px; padding: 6px 14px; font-size: .84rem; font-weight: 600; color: #4b6070; cursor: pointer; }
+.ws2-filter button.is-active { background: #18304f; border-color: #18304f; color: #fff; }
