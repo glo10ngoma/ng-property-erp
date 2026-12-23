@@ -8,8 +8,10 @@ import { PlatformRoute, SuperAdminRoute } from '../core/auth/PlatformRoute';
 import { ActivityPage } from '../modules/activity/pages/ActivityPage';
 import { BuildingsPage } from '../modules/buildings/pages/BuildingsPage';
 import { BtpModuleGuard } from '../modules/btp/components/BtpModuleGuard';
-import { BtpDashboardPage, BtpExpensesPage, BtpProjectDetailPage, BtpProjectFormPage, BtpProjectsPage } from '../modules/btp/pages/BtpPages';
-import { BtpBudgetsPage, BtpFinancePage, BtpOperationsPage, BtpPurchasesPage, BtpReportsPage, BtpStockPage } from '../modules/btp/pages/BtpWorkspacePages';
+import { BtpDashboardPage, BtpExpensesPage, BtpProjectFormPage, BtpProjectsPage } from '../modules/btp/pages/BtpPages';
+import { BtpBudgetsPage, BtpFinancePage, BtpOperationsPage, BtpReportsPage, BtpStockPage } from '../modules/btp/pages/BtpWorkspacePages';
+import { BtpProjectWorkspacePage } from '../modules/btp/pages/BtpProjectWorkspace';
+import { BtpPurchasesWorkspacePage, BtpSuppliersPage } from '../modules/btp/pages/BtpSuppliersPage';
 import { CashPage } from '../modules/cash/pages/CashPage';
 import { CashExpenseCategoriesPage } from '../modules/cash/pages/CashExpenseCategoriesPage';
 import { CommunicationsPage } from '../modules/communications/pages/CommunicationsPage';
@@ -257,11 +259,12 @@ export function AppRouter() {
           <Route path="/btp" element={btpGuarded('btp.read', <BtpDashboardPage />)} />
           <Route path="/btp/projects" element={btpGuarded('btp.read', <BtpProjectsPage />)} />
           <Route path="/btp/projects/new" element={btpGuarded('btp.projects.create', <BtpProjectFormPage />)} />
-          <Route path="/btp/projects/:id" element={btpGuarded('btp.read', <BtpProjectDetailPage />)} />
+          <Route path="/btp/projects/:id" element={btpGuarded('btp.read', <BtpProjectWorkspacePage />)} />
           <Route path="/btp/projects/:id/edit" element={btpGuarded('btp.projects.update', <BtpProjectFormPage />)} />
           <Route path="/btp/expenses" element={btpGuarded('btp.read', <BtpExpensesPage />)} />
           <Route path="/btp/budgets" element={btpGuarded('btp.read', <BtpBudgetsPage />)} />
-          <Route path="/btp/purchases" element={btpGuarded('btp.read', <BtpPurchasesPage />)} />
+          <Route path="/btp/purchases" element={btpGuarded('btp.read', <BtpPurchasesWorkspacePage />)} />
+          <Route path="/btp/suppliers" element={btpGuarded('btp.read', <BtpSuppliersPage />)} />
           <Route path="/btp/stock" element={btpGuarded('btp.read', <BtpStockPage />)} />
           <Route path="/btp/operations" element={btpGuarded('btp.read', <BtpOperationsPage />)} />
           <Route path="/btp/finance" element={btpGuarded('btp.read', <BtpFinancePage />)} />

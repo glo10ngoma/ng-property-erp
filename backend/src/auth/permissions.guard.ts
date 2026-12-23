@@ -165,6 +165,15 @@ export class PermissionsGuard implements CanActivate {
     if (/^\/api\/btp\/site-logs$/.test(path)) return method === 'GET' ? 'btp.read' : 'btp.operations.manage';
     if (/^\/api\/btp\/(client-contracts|client-transactions)$/.test(path)) return method === 'GET' ? 'btp.read' : 'btp.finance.manage';
     if (/^\/api\/btp\/reports$/.test(path)) return 'btp.reports.read';
+    if (/^\/api\/btp\/projects\/\d+\/(dqe|schedule|overview)$/.test(path)) return 'btp.read';
+    if (/^\/api\/btp\/(dqe|schedule)(\/\d+)?$/.test(path)) return 'btp.phases.manage';
+    if (/^\/api\/btp\/budgets\/\d+$/.test(path)) return 'btp.budgets.manage';
+    if (/^\/api\/btp\/site-logs\/\d+$/.test(path)) return 'btp.operations.manage';
+    if (/^\/api\/btp\/suppliers(\/\d+)?$/.test(path)) return method === 'GET' ? 'btp.read' : 'btp.purchases.manage';
+    if (/^\/api\/btp\/purchase-requests$/.test(path)) return 'btp.purchases.manage';
+    if (/^\/api\/btp\/purchases\/\d+\/approve$/.test(path)) return 'btp.expenses.approve';
+    if (/^\/api\/btp\/purchases\/\d+\/receive$/.test(path)) return 'btp.stock.manage';
+    if (/^\/api\/btp\/purchases\/\d+(\/transition)?$/.test(path)) return method === 'GET' ? 'btp.read' : 'btp.purchases.manage';
     if (/^\/api\/sales\/bootstrap$/.test(path)) {
       return 'sales.read';
     }

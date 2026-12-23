@@ -151,7 +151,7 @@ export class BtpOperationsService {
   async stockBalances(query: BtpScopeQueryDto) {
     const params: unknown[] = [this.org()];
     const projectFilter = query.project_id
-      ? (params.push(query.project_id), ` AND m.project_id=${params.length}`)
+      ? (params.push(query.project_id), ` AND m.project_id=$${params.length}`)
       : "";
     const result = await this.db.query(
       `SELECT m.project_id,p.name AS project_name,

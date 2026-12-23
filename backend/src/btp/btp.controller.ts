@@ -21,15 +21,21 @@ import {
   UpdateBtpProjectDto,
 } from "./btp.dto";
 import { BtpService } from "./btp.service";
+import { BtpWorkspaceService } from "./btp-workspace.service";
 
 @Controller("btp")
 @RequireOrganizationModule("BTP")
 export class BtpController {
-  constructor(private readonly btp: BtpService) {}
+  constructor(private readonly btp: BtpService, private readonly ws: BtpWorkspaceService) {}
   @Get("projects/:id/dqe") listDqe(@Param("id",ParseIntPipe) id:number) { return this.btp.listDqe(id); }
   @Post("dqe") createDqe(@Body() dto:CreateBtpDqeLineDto) { return this.btp.createDqe(dto); }
   @Get("projects/:id/schedule") listSchedule(@Param("id",ParseIntPipe) id:number) { return this.btp.listSchedule(id); }
-  @Post("schedule") createSchedule(@Body() dto:CreateBtpScheduleTaskDto) { return this.btp.createSchedule(dto); }
+  @Post("schedule") async createSchedule(@Body() dto:CreateBtpScheduleTaskDto) {
+    await this.ws.validateNewTask(dto.project_id, dto.predecessor_id, dto.start_date);
+    const created = await this.btp.createSchedule(dto);
+    await this.ws.afterTaskCreate(dto.project_id);
+    return created;
+  }
   @Get("dashboard") dashboard() {
     return this.btp.dashboard();
   }

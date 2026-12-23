@@ -21,6 +21,7 @@ export type BtpTab =
   | "projects"
   | "budgets"
   | "purchases"
+  | "suppliers"
   | "stock"
   | "operations"
   | "finance"
@@ -44,6 +45,7 @@ export function BtpModulePage({
     { key: "projects", label: "Chantiers", to: "/btp/projects" },
     { key: "budgets", label: "Budgets", to: "/btp/budgets" },
     { key: "purchases", label: "Achats", to: "/btp/purchases" },
+    { key: "suppliers", label: "Fournisseurs", to: "/btp/suppliers" },
     { key: "stock", label: "Matériaux", to: "/btp/stock" },
     { key: "operations", label: "Suivi", to: "/btp/operations" },
     { key: "finance", label: "Finance", to: "/btp/finance" },
